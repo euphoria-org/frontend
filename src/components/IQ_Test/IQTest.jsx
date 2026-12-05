@@ -4,6 +4,7 @@ import { useIQ } from "../../context/IQContext";
 import { useAuth } from "../../context/AuthContext";
 import { IQTestSkeleton } from "../common/skeletons";
 import TestShell from "../tests/TestShell";
+import PageOverview from "../tests/PageOverview";
 import QuestionCard from "../tests/QuestionCard";
 import LoadProblem from "../tests/LoadProblem";
 
@@ -212,6 +213,7 @@ const IQTest = () => {
       total={total}
       onRestart={handleRestart}
       extra={startedAt ? <Timer remaining={remaining} /> : null}
+      aside={startedAt && total ? <PageOverview questions={questions} isAnswered={(q) => isAnswered(answers[q._id])} perPage={QUESTIONS_PER_PAGE} current={page} onJump={(p) => goTo(p)} color="var(--color-indigo)" free /> : null}
     >
       {children}
     </TestShell>
@@ -230,13 +232,13 @@ const IQTest = () => {
       setNow(t);
     };
     return shell(
-      <div className="mx-auto max-w-2xl">
+      <div>
         <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">Before you begin</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted sm:text-base">
+        <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">
           This test has {total} multiple-choice questions on logic, patterns, words, numbers and shapes. You'll have 60
           minutes in total.
         </p>
-        <ul className="mt-8 grid gap-3">
+        <ul className="mt-8 grid gap-3 md:grid-cols-2">
           {[
             ["The timer starts when you press Start", "It keeps running if you leave the page or refresh, so set aside a full hour."],
             ["Skip and come back", "If a question takes too long, move on. You can return to any page before you submit."],
@@ -329,7 +331,7 @@ const IQTest = () => {
         </span>
       </div>
 
-      <ol className="grid gap-4">
+      <ol className="grid gap-4 2xl:grid-cols-2 2xl:[&>*:last-child:nth-child(odd)]:col-span-2">
         {pageQuestions.map((q, i) => {
           const value = answers[q._id];
           return (

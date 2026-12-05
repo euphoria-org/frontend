@@ -16,12 +16,25 @@ const TestSkeleton = ({ questions = 5, label = "Loading your test" }) => (
       <div className="h-1 bg-mist" />
     </div>
 
-    <div className="mx-auto max-w-3xl px-4 pt-10 sm:px-6 sm:pt-14">
+    <div className="mx-auto grid w-full max-w-[1600px] gap-8 px-4 pt-8 sm:px-6 sm:pt-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-10 lg:px-10 xl:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="hidden space-y-4 lg:block">
+        <div className="rounded-2xl border border-line bg-white p-5">
+          <div className="flex items-center gap-4">
+            <Bone className="h-20 w-20" rounded="rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Bone className="h-3 w-16" />
+              <Bone className="h-5 w-20" />
+            </div>
+          </div>
+        </div>
+        <Bone className="h-40 w-full" rounded="rounded-2xl" />
+      </div>
+      <div className="min-w-0">
       <Bone className="h-9 w-64" />
       <Bone className="mt-4 h-4 w-full max-w-xl" />
       <Bone className="mt-2 h-4 w-3/4 max-w-md" />
 
-      <div className="mt-10 grid gap-4">
+      <div className="mt-10 grid gap-4 xl:grid-cols-2">
         {Array.from({ length: questions }).map((_, i) => (
           <div key={i} className="rounded-2xl border border-line bg-white p-5 sm:p-7">
             <div className="flex items-start gap-4">
@@ -38,6 +51,7 @@ const TestSkeleton = ({ questions = 5, label = "Loading your test" }) => (
             </div>
           </div>
         ))}
+      </div>
       </div>
     </div>
     <span className="sr-only">{label}…</span>

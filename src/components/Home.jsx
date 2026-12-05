@@ -4,6 +4,7 @@ import SiteHeader from "./landing/SiteHeader";
 import SiteFooter from "./landing/SiteFooter";
 import ResultsBento from "./landing/ResultsBento";
 import ParallaxShowcase from "./landing/ParallaxShowcase";
+import ProductTour from "./landing/ProductTour";
 import TestMark from "./landing/TestMark";
 import useParallax from "./landing/useParallax";
 import useSmoothScroll from "./landing/useSmoothScroll";
@@ -411,6 +412,7 @@ const Home = () => {
       <Hero />
       <TestStrip />
       <Foundations />
+      <ProductTour />
       <ParallaxShowcase />
       <ResultsBento />
       <HowItWorks />

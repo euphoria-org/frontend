@@ -4,6 +4,7 @@ import { useEQ } from "../../context/EQContext";
 import { useAuth } from "../../context/AuthContext";
 import { TestSkeleton } from "../common/skeletons";
 import TestShell from "../tests/TestShell";
+import PageOverview from "../tests/PageOverview";
 import QuestionCard from "../tests/QuestionCard";
 import LikertScale from "../tests/LikertScale";
 import PageNav from "../tests/PageNav";
@@ -106,7 +107,9 @@ const EQTest = () => {
   };
 
   const shell = (children) => (
-    <TestShell test="eq" title="EQ emotional intelligence test" shortTitle="EQ" answered={answeredCount} total={total} onRestart={handleRestart}>
+    <TestShell test="eq" title="EQ emotional intelligence test" shortTitle="EQ" answered={answeredCount} total={total} onRestart={handleRestart}
+      aside={total ? <PageOverview questions={questions} isAnswered={(q) => isAnswered(answers[q._id])} perPage={QUESTIONS_PER_PAGE} current={page} onJump={(p) => goTo(p)} color="var(--color-rose)" /> : null}
+    >
       {children}
     </TestShell>
   );
@@ -184,7 +187,7 @@ const EQTest = () => {
         </span>
       </div>
 
-      <ol className="grid gap-4">
+      <ol className="grid gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2">
         {pageQuestions.map((q, i) => (
           <QuestionCard
             key={q._id}

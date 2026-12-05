@@ -4,6 +4,7 @@ import { usePERMA } from "../../context/PERMAContext";
 import { useAuth } from "../../context/AuthContext";
 import { PERMATestSkeleton } from "../common/skeletons";
 import TestShell from "../tests/TestShell";
+import PageOverview from "../tests/PageOverview";
 import QuestionCard from "../tests/QuestionCard";
 import ScaleTen from "../tests/ScaleTen";
 import PageNav from "../tests/PageNav";
@@ -106,7 +107,9 @@ const PERMATest = () => {
   };
 
   const shell = (children) => (
-    <TestShell test="perma" title="PERMA wellbeing test" shortTitle="PERMA" answered={answeredCount} total={total} onRestart={handleRestart}>
+    <TestShell test="perma" title="PERMA wellbeing test" shortTitle="PERMA" answered={answeredCount} total={total} onRestart={handleRestart}
+      aside={total ? <PageOverview questions={questions} isAnswered={(q) => isAnswered(answers[q._id])} perPage={QUESTIONS_PER_PAGE} current={page} onJump={(p) => goTo(p)} color="var(--color-marigold)" /> : null}
+    >
       {children}
     </TestShell>
   );
@@ -184,7 +187,7 @@ const PERMATest = () => {
         </span>
       </div>
 
-      <ol className="grid gap-4">
+      <ol className="grid gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2">
         {pageQuestions.map((q, i) => (
           <QuestionCard
             key={q._id}

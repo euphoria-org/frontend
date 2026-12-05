@@ -4,6 +4,7 @@ import { useMBTI } from "../../context/MBTIContext";
 import { useAuth } from "../../context/AuthContext";
 import { MBTITestSkeleton } from "../common/skeletons";
 import TestShell from "../tests/TestShell";
+import PageOverview from "../tests/PageOverview";
 import LikertScale from "../tests/LikertScale";
 
 const QUESTIONS_PER_PAGE = 5;
@@ -178,7 +179,15 @@ const MBTITest = () => {
   };
 
   return (
-    <TestShell test="mbti" title="MBTI personality test" shortTitle="MBTI" answered={answeredCount} total={total} onRestart={handleRestart}>
+    <TestShell
+      test="mbti"
+      title="MBTI personality test"
+      shortTitle="MBTI"
+      answered={answeredCount}
+      total={total}
+      onRestart={handleRestart}
+      aside={<PageOverview questions={questions} isAnswered={(q) => !!answers[q._id]} perPage={QUESTIONS_PER_PAGE} current={currentPage} onJump={(p) => goToPage(p)} color="var(--color-teal)" />}
+    >
       {currentPage === 0 && (
         <div className="mb-10">
           <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">Your personality type</h1>
@@ -204,7 +213,7 @@ const MBTITest = () => {
         </span>
       </div>
 
-      <ol className="grid gap-4">
+      <ol className="grid gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2">
         {pageQuestions.map((q, i) => {
           const value = answers[q._id] || "";
           const number = start + i + 1;
