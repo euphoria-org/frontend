@@ -1,9 +1,58 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useIQ } from "../../context/IQContext";
 import { useAuth } from "../../context/AuthContext";
 import { IQTestSkeleton } from "../common/skeletons";
-import Meteors from "../common/Meteors";
+import TestShell from "../tests/TestShell";
+import QuestionCard from "../tests/QuestionCard";
+import LoadProblem from "../tests/LoadProblem";
+
+const QUESTIONS_PER_PAGE = 5;
+const TIME_LIMIT = 60 * 60; // seconds
+const KEYS = ["iq_test_answers", "iq_test_completed", "iq_session_id", "iq_test_time_remaining", "iq_test_start_time"];
+const LETTERS = ["A", "B", "C", "D", "E", "F"];
+const isAnswered = (v) => v !== undefined && v !== null && v !== "";
+
+const getSessionId = () => {
+  let id = localStorage.getItem("iq_session_id");
+  if (!id) {
+    id = `session_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+    localStorage.setItem("iq_session_id", id);
+  }
+  return id;
+};
+
+const readStart = () => {
+  const v = parseInt(localStorage.getItem("iq_test_start_time") || "", 10);
+  return Number.isFinite(v) ? v : null;
+};
+
+const formatTime = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
+
+const difficultyStyle = {
+  Easy: "bg-sage/20 text-teal",
+  Medium: "bg-marigold/15 text-[#8a5a12]",
+  Hard: "bg-rose/15 text-rose",
+};
+
+const Timer = ({ remaining }) => {
+  const tone =
+    remaining <= 60 ? "border-rose/40 bg-rose/10 text-rose" : remaining <= 300 ? "border-marigold/40 bg-marigold/10 text-[#8a5a12]" : "border-line bg-white text-ink";
+  return (
+    <span
+      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-semibold tabular-nums ${tone} ${remaining <= 60 ? "animate-pulse" : ""}`}
+      role="timer"
+      aria-label={`${Math.ceil(remaining / 60)} minutes left`}
+    >
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <circle cx="8" cy="9" r="5.5" />
+        <path d="M8 6.5V9l1.5 1.5M6.5 1.5h3" strokeLinecap="round" />
+      </svg>
+      {formatTime(remaining)}
+    </span>
+  );
+};
 
 const IQTest = () => {
   const navigate = useNavigate();
@@ -11,7 +60,6 @@ const IQTest = () => {
   const { isAuthenticated } = useAuth();
   const {
     questions,
-    currentQuestion,
     answers,
     isLoading,
     error,
@@ -22,606 +70,393 @@ const IQTest = () => {
     submitTestGuest,
     resetTest,
     clearError,
-    isTestComplete,
-    getProgress,
+    setStartTime,
   } = useIQ();
 
-  const [currentPage, setCurrentPage] = useState(0);
-  const [showSkeleton, setShowSkeleton] = useState(true);
-  const [navigationMessage, setNavigationMessage] = useState("");
-  const [timeRemaining, setTimeRemaining] = useState(null);
-  const [showTimeWarning, setShowTimeWarning] = useState(false);
-  const questionsPerPage = 5;
-  const TIME_LIMIT = 60 * 60; // 60 minutes in seconds
+  const [page, setPage] = useState(0);
+  const [startedAt, setStartedAt] = useState(readStart);
+  const [now, setNow] = useState(() => Date.now());
+  const [notice, setNotice] = useState(location.state?.message || "");
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmPartial, setConfirmPartial] = useState(false);
+  const [timeUp, setTimeUp] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const refs = useRef({});
+  const autoSubmitted = useRef(false);
 
-  // Generate session ID if not exists
-  const getSessionId = () => {
-    let sessionId = localStorage.getItem("iq_session_id");
-    if (!sessionId) {
-      sessionId = `session_${Date.now()}_${Math.random()
-        .toString(36)
-        .substr(2, 9)}`;
-      localStorage.setItem("iq_session_id", sessionId);
-    }
-    return sessionId;
+  const remaining = startedAt ? Math.max(0, TIME_LIMIT - Math.floor((now - startedAt) / 1000)) : TIME_LIMIT;
+
+  const startFresh = async () => {
+    clearError();
+    setLoadFailed(false);
+    const res = await startTest();
+    if (!res?.success) setLoadFailed(true);
   };
 
-  // Handle navigation messages
   useEffect(() => {
-    if (location.state?.message) {
-      setNavigationMessage(location.state.message);
-      setTimeout(() => {
-        setNavigationMessage("");
-        navigate(location.pathname, { replace: true });
-      }, 5000);
-    }
-  }, [location.state, navigate, location.pathname]);
+    if (!location.state?.message) return;
+    const t = setTimeout(() => {
+      setNotice("");
+      navigate(location.pathname, { replace: true });
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
-    const testCompleted = localStorage.getItem("iq_test_completed");
-    const sessionId = localStorage.getItem("iq_session_id");
-
-    if (isAuthenticated && testCompleted === "true" && sessionId) {
+    const completed = localStorage.getItem("iq_test_completed") === "true";
+    if (isAuthenticated && completed && localStorage.getItem("iq_session_id")) {
       navigate("/iq-result", { replace: true });
       return;
     }
-
-    if (!testInProgress && questions.length === 0) {
-      handleStartTest();
-    }
+    if (!testInProgress && questions.length === 0) startFresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testInProgress, questions.length, isAuthenticated, navigate]);
 
-  // Initialize timer when test starts
+  // Restore saved answers (page refresh, or a guest coming back after signing in).
   useEffect(() => {
-    if (testInProgress && questions.length > 0 && timeRemaining === null) {
-      const savedTime = localStorage.getItem("iq_test_time_remaining");
-      const savedStartTime = localStorage.getItem("iq_test_start_time");
-      
-      if (savedTime && savedStartTime) {
-        const elapsed = Math.floor((Date.now() - parseInt(savedStartTime)) / 1000);
-        const remaining = Math.max(0, parseInt(savedTime) - elapsed);
-        setTimeRemaining(remaining);
-      } else {
-        setTimeRemaining(TIME_LIMIT);
-        localStorage.setItem("iq_test_time_remaining", TIME_LIMIT.toString());
-        localStorage.setItem("iq_test_start_time", Date.now().toString());
-      }
+    const stored = localStorage.getItem("iq_test_answers");
+    if (!stored || questions.length === 0) return;
+    try {
+      Object.entries(JSON.parse(stored)).forEach(([id, a]) => setAnswer(id, a));
+    } catch {
+      KEYS.forEach((k) => localStorage.removeItem(k));
     }
-  }, [testInProgress, questions.length, timeRemaining, TIME_LIMIT]);
-
-  // Timer countdown effect
-  useEffect(() => {
-    if (timeRemaining === null || timeRemaining <= 0 || !testInProgress) return;
-
-    const timer = setInterval(() => {
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleTimeUp();
-          return 0;
-        }
-        
-        const newTime = prev - 1;
-        
-        // Show warning at 5 minutes
-        if (newTime === 300 && !showTimeWarning) {
-          setShowTimeWarning(true);
-          setTimeout(() => setShowTimeWarning(false), 5000);
-        }
-        
-        // Show warning at 1 minute
-        if (newTime === 60) {
-          setShowTimeWarning(true);
-        }
-        
-        return newTime;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [timeRemaining, testInProgress, showTimeWarning]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowSkeleton(false);
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const storedAnswers = localStorage.getItem("iq_test_answers");
-
-    if (storedAnswers && questions.length > 0) {
-      try {
-        const parsedAnswers = JSON.parse(storedAnswers);
-        Object.entries(parsedAnswers).forEach(([questionId, answer]) => {
-          setAnswer(questionId, answer);
-        });
-      } catch (error) {
-        console.error("Error restoring test answers:", error);
-        localStorage.removeItem("iq_test_answers");
-        localStorage.removeItem("iq_test_completed");
-        localStorage.removeItem("iq_session_id");
-      }
-    }
+    // A resumed attempt keeps its original start time for "time taken".
+    if (startedAt) setStartTime(startedAt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questions.length]);
 
-  const getCurrentPageQuestions = () => {
-    const startIndex = currentPage * questionsPerPage;
-    const endIndex = Math.min(startIndex + questionsPerPage, questions.length);
-    return questions.slice(startIndex, endIndex);
-  };
+  // Tick once a second while the timer runs. Remaining time is computed from the saved
+  // start time, so it stays correct after a refresh or while the tab is in the background.
+  useEffect(() => {
+    if (!startedAt || submitting) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [startedAt, submitting]);
 
-  const isCurrentPageComplete = () => {
-    const startIndex = currentPage * questionsPerPage;
-    const endIndex = Math.min(startIndex + questionsPerPage, questions.length);
+  const persist = (next) => localStorage.setItem("iq_test_answers", JSON.stringify(next));
 
-    for (let i = startIndex; i < endIndex; i++) {
-      if (answers[questions[i]._id] === undefined) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  const totalPages = Math.ceil(questions.length / questionsPerPage);
-  const currentPageQuestions = getCurrentPageQuestions();
-
-  const handleStartTest = async () => {
-    clearError();
-    const result = await startTest();
-    if (!result.success) {
-      console.error("Failed to start test:", result.message);
-    }
-  };
-
-  const handleAnswerSelect = (questionIndex, answerIndex) => {
-    const actualQuestionIndex = currentPage * questionsPerPage + questionIndex;
-    if (questions.length > 0 && questions[actualQuestionIndex]) {
-      const questionId = questions[actualQuestionIndex]._id;
-      setAnswer(questionId, answerIndex);
-      
-      // Save to localStorage
-      const updatedAnswers = { ...answers, [questionId]: answerIndex };
-      localStorage.setItem("iq_test_answers", JSON.stringify(updatedAnswers));
-    }
-  };
-
-  const handleClearSelection = (questionIndex) => {
-    const actualQuestionIndex = currentPage * questionsPerPage + questionIndex;
-    if (questions.length > 0 && questions[actualQuestionIndex]) {
-      const questionId = questions[actualQuestionIndex]._id;
-      const updatedAnswers = { ...answers };
-      delete updatedAnswers[questionId];
-      
-      // Update localStorage
-      localStorage.setItem("iq_test_answers", JSON.stringify(updatedAnswers));
-      
-      // Update context - pass undefined to clear the answer
-      setAnswer(questionId, undefined);
-    }
-  };
-
-  const handleNextPage = () => {
-    if (currentPage < totalPages - 1) {
-      setCurrentPage(currentPage + 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
-  const handlePreviousPage = () => {
-    if (currentPage > 0) {
-      setCurrentPage(currentPage - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (!isTestComplete()) {
-      alert("Please answer all questions before submitting.");
-      return;
-    }
-
-    if (!isAuthenticated) {
+  const doSubmit = useCallback(
+    async ({ auto = false } = {}) => {
+      setSubmitting(true);
+      setSubmitError("");
+      setConfirmPartial(false);
       try {
-        const sessionId = getSessionId();
-        const response = await submitTestGuest(sessionId);
-
-        if (response.success) {
+        if (!isAuthenticated) {
+          const res = await submitTestGuest(getSessionId());
+          if (!res?.success) throw new Error(res?.message);
           localStorage.setItem("iq_test_answers", JSON.stringify(answers));
           localStorage.setItem("iq_test_completed", "true");
-
           navigate("/login", {
             state: {
               from: { pathname: "/iq-test" },
-              message:
-                "Please log in to save your test results and view your personalized IQ report.",
+              message: auto
+                ? "Time's up. Your IQ result is ready. Sign in or create an account to save it and see your report."
+                : "Your IQ result is ready. Sign in or create an account to save it and see your full report.",
             },
           });
-        } else {
-          alert(response.message || "Failed to submit test");
+          return;
         }
-      } catch (error) {
-        console.error("Error submitting test:", error);
-        alert("Failed to submit test. Please try again.");
+        const res = await submitTest();
+        if (!res?.success) throw new Error(res?.message);
+        KEYS.forEach((k) => localStorage.removeItem(k));
+        navigate(res.result?.id ? `/iq-result/${res.result.id}` : "/iq-result");
+      } catch (e) {
+        setSubmitError(e?.message ? `We couldn't submit your answers: ${e.message}` : "We couldn't submit your answers. Try again.");
+        autoSubmitted.current = false;
+      } finally {
+        setSubmitting(false);
       }
-      return;
-    }
+    },
+    [isAuthenticated, submitTestGuest, submitTest, answers, navigate]
+  );
 
-    try {
-      const response = await submitTest();
+  // When time runs out, submit whatever has been answered, once.
+  useEffect(() => {
+    if (!startedAt || remaining > 0 || autoSubmitted.current || questions.length === 0) return;
+    autoSubmitted.current = true;
+    setTimeUp(true);
+    doSubmit({ auto: true });
+  }, [remaining, startedAt, questions.length, doSubmit]);
 
-      if (response && response.success) {
-        localStorage.removeItem("iq_test_answers");
-        localStorage.removeItem("iq_test_completed");
-        localStorage.removeItem("iq_session_id");
-        localStorage.removeItem("iq_test_time_remaining");
-        localStorage.removeItem("iq_test_start_time");
+  if (isLoading && questions.length === 0 && !submitting) return <IQTestSkeleton />;
 
-        if (response.result && response.result.id) {
-          navigate(`/iq-result/${response.result.id}`);
-        } else {
-          navigate("/iq-result");
-        }
-      } else {
-        alert(response?.message || "Failed to submit test");
-      }
-    } catch (error) {
-      console.error("Error submitting test:", error);
-      alert("Failed to submit test. Please try again.");
-    }
-  };
-
-  const formatTime = (seconds) => {
-    if (seconds === null) return "--:--";
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const handleTimeUp = async () => {
-    alert("Time's up! Your test will be submitted automatically.");
-    await handleSubmit();
-  };
+  const total = questions.length;
+  const answeredCount = questions.filter((q) => isAnswered(answers[q._id])).length;
+  const unanswered = total - answeredCount;
+  const totalPages = Math.max(1, Math.ceil(total / QUESTIONS_PER_PAGE));
+  const start = page * QUESTIONS_PER_PAGE;
+  const pageQuestions = questions.slice(start, start + QUESTIONS_PER_PAGE);
+  const isLast = page === totalPages - 1;
 
   const handleRestart = () => {
     resetTest();
-    setCurrentPage(0);
-    setTimeRemaining(null);
-    setShowTimeWarning(false);
-    localStorage.removeItem("iq_test_answers");
-    localStorage.removeItem("iq_test_completed");
-    localStorage.removeItem("iq_session_id");
-    localStorage.removeItem("iq_test_time_remaining");
-    localStorage.removeItem("iq_test_start_time");
-    handleStartTest();
+    setPage(0);
+    setStartedAt(null);
+    setSubmitError("");
+    setConfirmPartial(false);
+    setTimeUp(false);
+    autoSubmitted.current = false;
+    KEYS.forEach((k) => localStorage.removeItem(k));
+    scrollToTop();
+    startFresh();
   };
 
-  if (isLoading || showSkeleton) {
-    return <IQTestSkeleton />;
-  }
+  const shell = (children) => (
+    <TestShell
+      test="iq"
+      title="IQ reasoning test"
+      shortTitle="IQ"
+      answered={answeredCount}
+      total={total}
+      onRestart={handleRestart}
+      extra={startedAt ? <Timer remaining={remaining} /> : null}
+    >
+      {children}
+    </TestShell>
+  );
 
-  if (error) {
-    clearError();
-  }
+  if (total === 0) return shell(<LoadProblem failed={loadFailed || !!error} onRetry={startFresh} />);
 
-  if (questions.length === 0) {
-    return (
-      <div className="min-h-screen flex items-center justify-center relative bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 overflow-hidden">
-        <Meteors number={5} />
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-12 max-w-md w-full text-center relative z-10">
-          <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <svg
-              className="w-8 h-8 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-              />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-4">
-            No Questions Available
-          </h2>
-          <p className="text-neutral-100 mb-8 leading-relaxed">
-            There are no test questions available at the moment. Please try
-            again later.
-          </p>
-          <button
-            onClick={() => navigate("/")}
-            className="w-full px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 font-semibold"
-            style={{ backgroundColor: "var(--color-custom-2)" }}
-          >
-            Go Home
-          </button>
-        </div>
+  // Intro screen: the timer only starts when the person is ready.
+  if (!startedAt) {
+    const begin = () => {
+      const t = Date.now();
+      localStorage.setItem("iq_test_start_time", String(t));
+      localStorage.setItem("iq_test_time_remaining", String(TIME_LIMIT));
+      setStartTime(t);
+      setStartedAt(t);
+      setNow(t);
+    };
+    return shell(
+      <div className="mx-auto max-w-2xl">
+        <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">Before you begin</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted sm:text-base">
+          This test has {total} multiple-choice questions on logic, patterns, words, numbers and shapes. You'll have 60
+          minutes in total.
+        </p>
+        <ul className="mt-8 grid gap-3">
+          {[
+            ["The timer starts when you press Start", "It keeps running if you leave the page or refresh, so set aside a full hour."],
+            ["Skip and come back", "If a question takes too long, move on. You can return to any page before you submit."],
+            ["Work on your own", "No calculators, search or help. The score only means something if it's your own reasoning."],
+            ["When time runs out", "Your answers so far are submitted automatically. Unanswered questions count as incorrect."],
+          ].map(([t, d]) => (
+            <li key={t} className="flex gap-4 rounded-2xl border border-line bg-white p-5">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo/10 text-indigo" aria-hidden="true">
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <div>
+                <p className="font-medium text-ink">{t}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-muted">{d}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <button
+          onClick={begin}
+          className="mt-8 inline-flex items-center gap-2 rounded-xl bg-ink px-6 py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-indigo"
+        >
+          Start the 60-minute test
+          <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M3 8h10M9 4l4 4-4 4" />
+          </svg>
+        </button>
       </div>
     );
   }
 
-  const progress = getProgress();
+  const choose = (id, value) => {
+    const next = { ...answers, [id]: value };
+    setAnswer(id, value);
+    persist(next);
+    setSubmitError("");
+  };
 
-  return (
-    <div className="min-h-screen relative bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-8 overflow-hidden">
-      <Meteors number={20} />
-      <div className="absolute inset-0 stars-background opacity-60"></div>
+  const clear = (id) => {
+    const next = { ...answers };
+    delete next[id];
+    setAnswer(id, undefined);
+    persist(next);
+  };
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        {/* Header */}
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8 mb-8">
-          <div className="flex justify-between items-center mb-6">
-            <div className="flex-1">
-              <h1 className="text-4xl font-bold mb-2 text-white">
-                IQ Intelligence Test
-              </h1>
-              <p className="text-neutral-100 text-lg">
-                Measure your cognitive abilities across 5 categories
-              </p>
-            </div>
-            
-            {/* Timer Display */}
-            {timeRemaining !== null && (
-              <div className="flex items-center space-x-4 mx-6">
-                <div className={`px-6 py-3 rounded-2xl border-2 transition-all duration-300 ${
-                  timeRemaining <= 60 
-                    ? 'bg-red-500/20 border-red-400/40 animate-pulse' 
-                    : timeRemaining <= 300 
-                    ? 'bg-yellow-500/20 border-yellow-400/40' 
-                    : 'bg-blue-500/20 border-blue-400/40'
-                }`}>
-                  <div className="flex items-center space-x-2">
-                    <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <div>
-                      <div className={`text-2xl font-bold ${
-                        timeRemaining <= 60 ? 'text-red-300' : timeRemaining <= 300 ? 'text-yellow-300' : 'text-blue-300'
-                      }`}>
-                        {formatTime(timeRemaining)}
-                      </div>
-                      <div className="text-xs text-neutral-200">Time Remaining</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+  const goTo = (p) => {
+    setPage(p);
+    setConfirmPartial(false);
+    scrollToTop();
+  };
 
-            <button
-              onClick={handleRestart}
-              className="px-8 py-3 text-white rounded-2xl transition-all duration-300 hover:scale-105 hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 font-semibold"
-              style={{ backgroundColor: "var(--color-custom-2)" }}
-            >
-              Restart Test
-            </button>
-          </div>
+  const onSubmitClick = () => {
+    if (unanswered > 0 && !confirmPartial) {
+      setConfirmPartial(true);
+      return;
+    }
+    doSubmit();
+  };
 
-          {navigationMessage && (
-            <div className="mb-6 p-4 bg-blue-500/20 border border-blue-400/30 rounded-2xl backdrop-blur-sm">
-              <p className="text-blue-100 text-center font-medium">
-                {navigationMessage}
-              </p>
-            </div>
-          )}
-
-          {/* Time Warning */}
-          {showTimeWarning && timeRemaining <= 300 && (
-            <div className={`mb-6 p-4 rounded-2xl backdrop-blur-sm animate-pulse ${
-              timeRemaining <= 60 
-                ? 'bg-red-500/30 border border-red-400/50' 
-                : 'bg-yellow-500/30 border border-yellow-400/50'
-            }`}>
-              <p className={`text-center font-bold flex items-center justify-center space-x-2 ${
-                timeRemaining <= 60 ? 'text-red-100' : 'text-yellow-100'
-              }`}>
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-1.956-1.333-2.726 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-                <span>
-                  {timeRemaining <= 60 
-                    ? `Only ${timeRemaining} seconds remaining! Test will auto-submit.` 
-                    : `${Math.floor(timeRemaining / 60)} minutes remaining!`
-                  }
-                </span>
-              </p>
-            </div>
-          )}
-
-          {/* Progress Bar */}
-          <div className="relative w-full bg-white/20 backdrop-blur-sm border border-white/30 rounded-2xl h-3 mb-6 overflow-hidden">
-            <div
-              className="relative h-3 rounded-2xl transition-all duration-500 shadow-sm"
-              style={{
-                width: `${progress}%`,
-                backgroundColor: "var(--color-custom-2)",
-              }}
-            ></div>
-          </div>
-
-          <div className="flex justify-between items-center text-sm">
-            <span className="text-neutral-100 font-medium">
-              Page {currentPage + 1} of {totalPages} • Questions{" "}
-              {currentPage * questionsPerPage + 1}-
-              {Math.min((currentPage + 1) * questionsPerPage, questions.length)}{" "}
-              of {questions.length}
-            </span>
-            <span className="font-bold text-white">{progress}% Complete</span>
-          </div>
+  return shell(
+    <>
+      {(timeUp || (remaining <= 300 && remaining > 0)) && (
+        <div
+          role="status"
+          className={`mb-6 rounded-xl border px-4 py-3 text-sm text-ink ${
+            timeUp ? "border-rose/30 bg-rose/10" : remaining <= 60 ? "border-rose/30 bg-rose/10" : "border-marigold/40 bg-marigold/10"
+          }`}
+        >
+          {timeUp
+            ? "Time's up. Submitting your answers…"
+            : remaining <= 60
+            ? "Less than a minute left. Your answers will be submitted when the timer ends."
+            : "About 5 minutes left. Answer what you can, then submit."}
         </div>
+      )}
 
-        {/* Questions Grid */}
-        <div className="grid gap-6 mb-8">
-          {currentPageQuestions.map((question, index) => {
-            const actualQuestionIndex = currentPage * questionsPerPage + index;
-            const questionId = question._id;
-            const currentAnswer = answers[questionId];
+      {notice && (
+        <div role="status" className="mb-6 rounded-xl border border-teal/20 bg-teal/5 px-4 py-3 text-sm text-ink">
+          {notice}
+        </div>
+      )}
 
-            return (
-              <div
-                key={questionId}
-                data-question-index={index}
-                className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8 hover:bg-white/15 transition-all duration-300 group animate-slideInFromTop"
-              >
-                <div className="flex items-start justify-between mb-6">
-                  <div className="flex items-start space-x-4">
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 shadow-lg text-white font-bold text-lg"
-                      style={{ backgroundColor: "var(--color-custom-2)" }}
-                    >
-                      <span>{actualQuestionIndex + 1}</span>
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-2">
-                        <span className="text-sm font-semibold text-purple-300 bg-purple-500/20 px-3 py-1 rounded-full border border-purple-400/30">
-                          {question.category}
-                        </span>
-                        <span
-                          className={`text-sm font-semibold px-3 py-1 rounded-full border ${
-                            question.difficulty === "Easy"
-                              ? "text-green-300 bg-green-500/20 border-green-400/30"
-                              : question.difficulty === "Medium"
-                              ? "text-yellow-300 bg-yellow-500/20 border-yellow-400/30"
-                              : "text-red-300 bg-red-500/20 border-red-400/30"
-                          }`}
-                        >
-                          {question.difficulty}
-                        </span>
-                        <span className="text-sm font-semibold text-blue-300 bg-blue-500/20 px-3 py-1 rounded-full border border-blue-400/30">
-                          {question.points} {question.points === 1 ? "point" : "points"}
-                        </span>
-                      </div>
-                      <h3 className="text-xl font-semibold text-white leading-relaxed group-hover:text-neutral-100 transition-colors duration-200">
-                        {question.question}
-                      </h3>
-                    </div>
-                  </div>
+      <div className="mb-4 flex items-center justify-between text-sm text-muted">
+        <span>
+          Page {page + 1} of {totalPages}
+        </span>
+        <span className="tabular-nums">
+          {answeredCount}/{total} answered
+        </span>
+      </div>
 
-                  {/* Clear Selection Button */}
-                  {currentAnswer !== undefined && (
-                    <button
-                      onClick={() => handleClearSelection(index)}
-                      className="px-6 py-2 text-sm text-white rounded-2xl transition-all duration-300 hover:scale-105 hover:shadow-lg flex-shrink-0 font-medium transform animate-fadeIn"
-                      style={{ backgroundColor: "var(--color-custom-2)" }}
-                    >
-                      Clear
-                    </button>
+      <ol className="grid gap-4">
+        {pageQuestions.map((q, i) => {
+          const value = answers[q._id];
+          return (
+            <QuestionCard
+              key={q._id}
+              ref={(el) => (refs.current[q._id] = el)}
+              id={q._id}
+              number={start + i + 1}
+              text={q.question}
+              answered={isAnswered(value)}
+              onClear={() => clear(q._id)}
+              meta={
+                <>
+                  <span className="rounded-full bg-indigo/10 px-2 py-0.5 text-[11px] font-medium text-indigo">{q.category}</span>
+                  {q.difficulty && (
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${difficultyStyle[q.difficulty] || "bg-mist text-muted"}`}>
+                      {q.difficulty}
+                    </span>
                   )}
-                </div>
-
-                {/* Options */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 ml-14">
-                  {question.options.map((option, optionIndex) => {
-                    const isSelected = currentAnswer === optionIndex;
-                    return (
-                      <button
-                        key={optionIndex}
-                        onClick={() => handleAnswerSelect(index, optionIndex)}
-                        className={`p-4 rounded-2xl text-left transition-all duration-300 border-2 ${
-                          isSelected
-                            ? "bg-white/20 border-white/40 shadow-lg scale-105"
-                            : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20 hover:scale-102"
+                </>
+              }
+            >
+              <div role="radiogroup" aria-labelledby={`q-${q._id}`} className="mt-5 grid gap-2 sm:grid-cols-2">
+                {q.options.map((opt, oi) => {
+                  const selected = value === oi;
+                  return (
+                    <label
+                      key={oi}
+                      className={`group flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors ${
+                        selected ? "border-indigo bg-indigo/5" : "border-line bg-paper hover:border-indigo/40 hover:bg-white"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={`q-${q._id}`}
+                        checked={selected}
+                        onChange={() => choose(q._id, oi)}
+                        className="peer sr-only"
+                      />
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold peer-focus-visible:ring-4 peer-focus-visible:ring-indigo/25 ${
+                          selected ? "bg-indigo text-white" : "border border-line bg-white text-muted group-hover:text-ink"
                         }`}
+                        aria-hidden="true"
                       >
-                        <div className="flex items-center space-x-3">
-                          <div
-                            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
-                              isSelected
-                                ? "border-white bg-white"
-                                : "border-white/40"
-                            }`}
-                          >
-                            {isSelected && (
-                              <div
-                                className="w-3 h-3 rounded-full"
-                                style={{ backgroundColor: "var(--color-custom-2)" }}
-                              ></div>
-                            )}
-                          </div>
-                          <span
-                            className={`text-base font-medium ${
-                              isSelected ? "text-white" : "text-neutral-100"
-                            }`}
-                          >
-                            {option}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        {LETTERS[oi] || oi + 1}
+                      </span>
+                      <span className="min-w-0 text-[15px] text-ink">{opt}</span>
+                    </label>
+                  );
+                })}
               </div>
+            </QuestionCard>
+          );
+        })}
+      </ol>
+
+      {submitError && (
+        <div role="alert" className="mt-6 rounded-xl border border-rose/30 bg-rose/10 px-4 py-3 text-sm text-ink">
+          {submitError}
+        </div>
+      )}
+
+      {confirmPartial && (
+        <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-marigold/40 bg-marigold/10 px-4 py-3 text-sm text-ink">
+          <span>
+            You have {unanswered} unanswered {unanswered === 1 ? "question" : "questions"}. They'll count as incorrect.
+          </span>
+          <span className="flex gap-2">
+            <button onClick={() => setConfirmPartial(false)} className="rounded-lg border border-line bg-white px-3 py-1.5 font-medium hover:bg-paper">
+              Keep going
+            </button>
+            <button onClick={() => doSubmit()} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white hover:bg-indigo">
+              Submit anyway
+            </button>
+          </span>
+        </div>
+      )}
+
+      <div className="mt-8 flex items-center justify-between gap-4">
+        <button
+          onClick={() => goTo(page - 1)}
+          disabled={page === 0}
+          className="rounded-xl border border-line bg-white px-5 py-3 text-sm font-medium text-ink transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Previous
+        </button>
+        <nav className="hidden flex-wrap items-center justify-center gap-1 sm:flex" aria-label="Pages">
+          {Array.from({ length: totalPages }, (_, p) => {
+            const pq = questions.slice(p * QUESTIONS_PER_PAGE, (p + 1) * QUESTIONS_PER_PAGE);
+            const done = pq.every((q) => isAnswered(answers[q._id]));
+            return (
+              <button
+                key={p}
+                onClick={() => goTo(p)}
+                aria-current={p === page ? "page" : undefined}
+                aria-label={`Page ${p + 1}${done ? ", complete" : ""}`}
+                className={`h-8 w-8 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                  p === page ? "bg-indigo text-white" : done ? "bg-indigo/10 text-indigo hover:bg-indigo/20" : "border border-line bg-white text-muted hover:text-ink"
+                }`}
+              >
+                {p + 1}
+              </button>
             );
           })}
-        </div>
-
-        {/* Navigation Buttons */}
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-6">
-          <div className="flex justify-between items-center">
-            <button
-              onClick={handlePreviousPage}
-              disabled={currentPage === 0}
-              className={`px-8 py-4 rounded-2xl font-semibold transition-all duration-300 ${
-                currentPage === 0
-                  ? "bg-white/5 text-neutral-400 cursor-not-allowed border border-white/10"
-                  : "bg-white/20 text-white hover:bg-white/30 hover:scale-105 border border-white/30"
-              } focus:outline-none focus:ring-4 focus:ring-white/20`}
-            >
-              Previous
-            </button>
-
-            <div className="text-center">
-              <div className="text-sm text-neutral-100 mb-1">
-                Page {currentPage + 1} of {totalPages}
-              </div>
-              <div className="text-xs text-neutral-300">
-                {Object.keys(answers).length} of {questions.length} answered
-              </div>
-            </div>
-
-            {currentPage < totalPages - 1 ? (
-              <button
-                onClick={handleNextPage}
-                disabled={!isCurrentPageComplete()}
-                className={`px-8 py-4 rounded-2xl font-semibold transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-white/20 ${
-                  !isCurrentPageComplete()
-                    ? "bg-white/5 text-neutral-400 cursor-not-allowed border border-white/10"
-                    : "text-white hover:scale-105 shadow-lg"
-                }`}
-                style={
-                  isCurrentPageComplete()
-                    ? { backgroundColor: "var(--color-custom-2)" }
-                    : {}
-                }
-              >
-                Next
-              </button>
-            ) : (
-              <button
-                onClick={handleSubmit}
-                disabled={!isTestComplete()}
-                className={`px-10 py-4 rounded-2xl font-semibold transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-white/20 ${
-                  !isTestComplete()
-                    ? "bg-white/5 text-neutral-400 cursor-not-allowed border border-white/10"
-                    : "text-white hover:scale-105 shadow-lg"
-                }`}
-                style={
-                  isTestComplete()
-                    ? { backgroundColor: "var(--color-custom-2)" }
-                    : {}
-                }
-              >
-                Submit Test
-              </button>
-            )}
-          </div>
-        </div>
+        </nav>
+        {isLast ? (
+          <button
+            onClick={onSubmitClick}
+            disabled={submitting}
+            className="rounded-xl bg-ink px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-indigo disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {submitting ? "Scoring your answers…" : "Submit test"}
+          </button>
+        ) : (
+          <button
+            onClick={() => goTo(page + 1)}
+            className="flex items-center gap-2 rounded-xl bg-ink px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-indigo"
+          >
+            Next
+            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M3 8h10M9 4l4 4-4 4" />
+            </svg>
+          </button>
+        )}
       </div>
-    </div>
+    </>
   );
 };
 

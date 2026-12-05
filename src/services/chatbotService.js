@@ -2,7 +2,7 @@ import apiConnector from "../config/apiConnector";
 import { API_ENDPOINTS } from "../config/apiEndpoints";
 
 const chatbotService = {
-  sendMessage: async (message, conversationId = null) => {
+  sendMessage: async (message, conversationId = null, guestKey = null) => {
     try {
       const response = await apiConnector(
         "POST",
@@ -10,6 +10,7 @@ const chatbotService = {
         {
           message: message.trim(),
           conversationId,
+          guestKey,
         }
       );
 

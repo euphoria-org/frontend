@@ -16,13 +16,15 @@ export const ChatbotProvider = ({ children }) => {
   const [messages, setMessages] = useState([
     {
       id: 1,
-      text: "Hello! I'm AURA, your AI wellness assistant. I'm here to help you with any questions about MBTI, PERMA well-being, IQ assessments, or anything else related to your mental wellness journey. How can I assist you today?",
+      text: "Hi, I'm Aura. Ask me anything about your MBTI type, PERMA wellbeing or IQ results, or about how you've been feeling lately.",
       isBot: true,
       timestamp: new Date(),
     },
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const [conversationId, setConversationId] = useState(null);
+  // Returned by the API for guest chats; required to continue them.
+  const [guestKey, setGuestKey] = useState(null);
   const [error, setError] = useState(null);
 
   const toggleChat = useCallback(() => {
@@ -44,12 +46,12 @@ export const ChatbotProvider = ({ children }) => {
   const sendMessage = useCallback(
     async (text) => {
       setError(null);
-      const userMessage = addMessage(text, false);
+      addMessage(text, false);
       setIsTyping(true);
 
       try {
         // Make API call to chatbot backend
-        const response = await chatbotService.sendMessage(text, conversationId);
+        const response = await chatbotService.sendMessage(text, conversationId, guestKey);
 
         if (response.success) {
           // Add AI response
@@ -58,6 +60,7 @@ export const ChatbotProvider = ({ children }) => {
           // Update conversation ID if this is a new conversation
           if (response.data.conversationId && !conversationId) {
             setConversationId(response.data.conversationId);
+            if (response.data.guestKey) setGuestKey(response.data.guestKey);
           }
         } else {
           throw new Error(response.message || "Failed to get response from AI");
@@ -76,19 +79,20 @@ export const ChatbotProvider = ({ children }) => {
         setIsTyping(false);
       }
     },
-    [addMessage, conversationId]
+    [addMessage, conversationId, guestKey]
   );
 
   const clearChat = useCallback(() => {
     setMessages([
       {
         id: 1,
-        text: "Hello! I'm AURA, your AI wellness assistant. I'm here to help you with any questions about MBTI, PERMA well-being, IQ assessments, or anything else related to your mental wellness journey. How can I assist you today?",
+        text: "Hi, I'm Aura. Ask me anything about your MBTI type, PERMA wellbeing or IQ results, or about how you've been feeling lately.",
         isBot: true,
         timestamp: new Date(),
       },
     ]);
     setConversationId(null);
+    setGuestKey(null);
     setError(null);
   }, []);
 

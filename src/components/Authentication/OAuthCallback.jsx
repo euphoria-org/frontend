@@ -2,12 +2,12 @@ import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useMBTI } from "../../context/MBTIContext";
-import { LoginSkeleton } from "../common/skeletons";
+import { AuthLayout, Spinner } from "./AuthUI";
 
 const OAuthCallback = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { oauthLogin, isLoading } = useAuth();
+  const { oauthLogin } = useAuth();
   const { claimTemporaryResult } = useMBTI();
   const [hasProcessed, setHasProcessed] = useState(false);
   const claimAttemptedRef = useRef(false);
@@ -20,7 +20,11 @@ const OAuthCallback = () => {
       processingRef.current = true;
       setHasProcessed(true);
 
-      const token = searchParams.get("token");
+      // The API puts the token in the URL fragment (#token=…) so it never reaches server logs.
+      // Read it, then remove it from the address bar and history.
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const token = hashParams.get("token") || searchParams.get("token");
+      if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
       const error = searchParams.get("error");
 
       if (error) {
@@ -133,7 +137,17 @@ const OAuthCallback = () => {
     };
   }, []);
 
-  return <LoginSkeleton />;
+  return (
+    <AuthLayout>
+      <div className="flex flex-col items-center text-center" role="status">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal/10 text-teal">
+          <Spinner />
+        </span>
+        <h1 className="mt-6 text-2xl font-semibold tracking-[-0.03em] text-ink">Signing you in…</h1>
+        <p className="mt-2 text-[15px] text-muted">Finishing up with Google. This only takes a moment.</p>
+      </div>
+    </AuthLayout>
+  );
 };
 
 export default OAuthCallback;

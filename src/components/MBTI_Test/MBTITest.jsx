@@ -1,10 +1,23 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMBTI } from "../../context/MBTIContext";
 import { useAuth } from "../../context/AuthContext";
-import { mbtiService } from "../../services/mbtiService";
 import { MBTITestSkeleton } from "../common/skeletons";
-import Meteors from "../common/Meteors";
+import TestShell from "../tests/TestShell";
+import LikertScale from "../tests/LikertScale";
+
+const QUESTIONS_PER_PAGE = 5;
+
+const getSessionId = () => {
+  let sessionId = localStorage.getItem("mbti_session_id");
+  if (!sessionId) {
+    sessionId = `session_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+    localStorage.setItem("mbti_session_id", sessionId);
+  }
+  return sessionId;
+};
+
+const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
 const MBTITest = () => {
   const navigate = useNavigate();
@@ -12,7 +25,6 @@ const MBTITest = () => {
   const { isAuthenticated } = useAuth();
   const {
     questions,
-    currentQuestion,
     answers,
     isLoading,
     error,
@@ -24,601 +36,274 @@ const MBTITest = () => {
     resetTest,
     clearError,
     isTestComplete,
-    getProgress,
   } = useMBTI();
 
-  const [selectedAnswer, setSelectedAnswer] = useState("");
   const [currentPage, setCurrentPage] = useState(0);
-  const [showSkeleton, setShowSkeleton] = useState(true);
-  const [navigationMessage, setNavigationMessage] = useState("");
-  const questionsPerPage = 5;
+  const [notice, setNotice] = useState(location.state?.message || "");
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const questionRefs = useRef({});
 
-  // Generate session ID if not exists
-  const getSessionId = () => {
-    let sessionId = localStorage.getItem("mbti_session_id");
-    if (!sessionId) {
-      sessionId = `session_${Date.now()}_${Math.random()
-        .toString(36)
-        .substr(2, 9)}`;
-      localStorage.setItem("mbti_session_id", sessionId);
-    }
-    return sessionId;
+  const startFresh = async () => {
+    clearError();
+    setLoadFailed(false);
+    const res = await startTest();
+    if (!res?.success) setLoadFailed(true);
   };
 
-  // Handle navigation messages
+  // Clear a one-off message passed in navigation state (e.g. from the result page).
   useEffect(() => {
-    if (location.state?.message) {
-      setNavigationMessage(location.state.message);
-      // Clear the message after showing it
-      setTimeout(() => {
-        setNavigationMessage("");
-        // Clear the navigation state
-        navigate(location.pathname, { replace: true });
-      }, 5000);
-    }
-  }, [location.state, navigate, location.pathname]);
+    if (!location.state?.message) return;
+    const t = setTimeout(() => {
+      setNotice("");
+      navigate(location.pathname, { replace: true });
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [location.state, location.pathname, navigate]);
 
+  // A signed-in person with a finished guest test goes straight to their result.
+  // Otherwise load the questions if we don't have them yet.
   useEffect(() => {
-    const testCompleted = localStorage.getItem("mbti_test_completed");
-    const sessionId = localStorage.getItem("mbti_session_id");
-
-    if (isAuthenticated && testCompleted === "true" && sessionId) {
-      
+    const completed = localStorage.getItem("mbti_test_completed") === "true";
+    if (isAuthenticated && completed && localStorage.getItem("mbti_session_id")) {
       navigate("/result", { replace: true });
       return;
     }
-
-    if (!testInProgress && questions.length === 0) {
-      handleStartTest();
-    }
+    if (!testInProgress && questions.length === 0) startFresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testInProgress, questions.length, isAuthenticated, navigate]);
 
+  // Restore answers saved before a guest was sent to sign in.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowSkeleton(false);
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const storedAnswers = localStorage.getItem("mbti_test_answers");
-
-    if (storedAnswers && questions.length > 0) {
-      try {
-        const parsedAnswers = JSON.parse(storedAnswers);
-        Object.entries(parsedAnswers).forEach(([questionId, answer]) => {
-          setAnswer(questionId, answer);
-        });
-      } catch (error) {
-        console.error("Error restoring test answers:", error);
-        localStorage.removeItem("mbti_test_answers");
-        localStorage.removeItem("mbti_test_completed");
-        localStorage.removeItem("mbti_session_id");
-      }
+    const stored = localStorage.getItem("mbti_test_answers");
+    if (!stored || questions.length === 0) return;
+    try {
+      Object.entries(JSON.parse(stored)).forEach(([id, a]) => setAnswer(id, a));
+    } catch {
+      ["mbti_test_answers", "mbti_test_completed", "mbti_session_id"].forEach((k) => localStorage.removeItem(k));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questions.length]);
 
-  useEffect(() => {
-    if (questions.length > 0 && questions[currentQuestion]) {
-      const questionId = questions[currentQuestion]._id;
-      setSelectedAnswer(answers[questionId] || "");
-    }
-  }, [currentQuestion, questions, answers]);
+  if (isLoading && questions.length === 0) return <MBTITestSkeleton />;
 
-  const getCurrentPageQuestions = () => {
-    const startIndex = currentPage * questionsPerPage;
-    const endIndex = Math.min(startIndex + questionsPerPage, questions.length);
-    return questions.slice(startIndex, endIndex);
-  };
-
-  const isCurrentPageComplete = () => {
-    const startIndex = currentPage * questionsPerPage;
-    const endIndex = Math.min(startIndex + questionsPerPage, questions.length);
-
-    for (let i = startIndex; i < endIndex; i++) {
-      if (!answers[questions[i]._id]) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  const totalPages = Math.ceil(questions.length / questionsPerPage);
-  const currentPageQuestions = getCurrentPageQuestions();
-  const currentQuestionInPage =
-    currentQuestion - currentPage * questionsPerPage;
-
-  const handleStartTest = async () => {
-    clearError();
-    const result = await startTest();
-    if (!result.success) {
-      // Handle error
-      console.error("Failed to start test:", result.message);
-    }
-  };
-
-  const handleAnswerSelect = (questionIndex, answer) => {
-    const actualQuestionIndex = currentPage * questionsPerPage + questionIndex;
-    if (questions.length > 0 && questions[actualQuestionIndex]) {
-      const questionId = questions[actualQuestionIndex]._id;
-      setAnswer(questionId, answer);
-    }
-  };
-
-  const handleClearSelection = (questionIndex) => {
-    const actualQuestionIndex = currentPage * questionsPerPage + questionIndex;
-    if (questions.length > 0 && questions[actualQuestionIndex]) {
-      const questionId = questions[actualQuestionIndex]._id;
-      setAnswer(questionId, "");
-
-      // Add smooth scroll animation to the question
-      setTimeout(() => {
-        const questionElement = document.querySelector(
-          `[data-question-index="${questionIndex}"]`
-        );
-        if (questionElement) {
-          questionElement.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-            inline: "nearest",
-          });
-        }
-      }, 100);
-    }
-  };
-
-  const handleNextPage = () => {
-    if (currentPage < totalPages - 1) {
-      setCurrentPage(currentPage + 1);
-      // Smooth scroll to top with animation
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-    }
-  };
-
-  const handlePreviousPage = () => {
-    if (currentPage > 0) {
-      setCurrentPage(currentPage - 1);
-      // Smooth scroll to top with animation
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (!isTestComplete()) {
-      alert("Please answer all questions before submitting.");
-      return;
-    }
-
-    // If user is not authenticated, submit as guest with session ID
-    if (!isAuthenticated) {
-      try {
-        const sessionId = getSessionId();
-        const response = await submitTestGuest(sessionId);
-
-        if (response.success) {
-          // Store test completion data in localStorage
-          localStorage.setItem("mbti_test_answers", JSON.stringify(answers));
-          localStorage.setItem("mbti_test_completed", "true");
-
-          // Navigate to login with message
-          navigate("/login", {
-            state: {
-              from: { pathname: "/test" },
-              message:
-                "Please log in to save your test results and view your personalized MBTI report.",
-            },
-          });
-        } else {
-          alert(response.message || "Failed to submit test");
-        }
-      } catch (error) {
-        console.error("Error submitting test:", error);
-        alert("Failed to submit test. Please try again.");
-      }
-      return;
-    }
-
-    // User is authenticated, submit directly
-    try {
-      const response = await submitTest();
-
-      if (response && response.success) {
-
-        localStorage.removeItem("mbti_test_answers");
-        localStorage.removeItem("mbti_test_completed");
-        localStorage.removeItem("mbti_session_id");
-
-        if (response.result && response.result.id) {
-
-          navigate(`/result/${response.result.id}`);
-        } else {
-          console.error("MBTITest: No result ID in response", response);
-
-          navigate("/result");
-        }
-      } else {
-        console.error("MBTITest: Submit failed with response:", response);
-        alert(response?.message || "Failed to submit test");
-      }
-    } catch (error) {
-      console.error("Error submitting test:", error);
-      alert("Failed to submit test. Please try again.");
-    }
-  };
+  const total = questions.length;
+  const answeredCount = Object.values(answers).filter(Boolean).length;
+  const totalPages = Math.max(1, Math.ceil(total / QUESTIONS_PER_PAGE));
+  const start = currentPage * QUESTIONS_PER_PAGE;
+  const pageQuestions = questions.slice(start, start + QUESTIONS_PER_PAGE);
+  const pageComplete = pageQuestions.every((q) => answers[q._id]);
+  const isLastPage = currentPage === totalPages - 1;
 
   const handleRestart = () => {
     resetTest();
     setCurrentPage(0);
-    handleStartTest();
+    setSubmitError("");
+    ["mbti_test_answers", "mbti_test_completed"].forEach((k) => localStorage.removeItem(k));
+    scrollToTop();
+    startFresh();
   };
 
-  if (isLoading || showSkeleton) {
-    return <MBTITestSkeleton />;
-  }
-
-  // Remove error page - just clear error and continue
-  if (error) {
-    clearError();
-  }
-
-  if (questions.length === 0) {
+  if (total === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center relative bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 overflow-hidden">
-        <Meteors number={5} />
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-12 max-w-md w-full text-center relative z-10">
-          <div className="w-16 h-16 bg-gradient-to-br from-yellow-500 to-orange-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <svg
-              className="w-8 h-8 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-              />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-4">
-            No Questions Available
-          </h2>
-          <p className="text-neutral-100 mb-8 leading-relaxed">
-            There are no test questions available at the moment. Please try
-            again later.
+      <TestShell test="mbti" title="MBTI personality test" shortTitle="MBTI" answered={0} total={0} onRestart={handleRestart}>
+        <div className="mx-auto max-w-md rounded-3xl border border-line bg-white p-8 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            {loadFailed || error ? "We couldn't load the questions" : "No questions available yet"}
+          </h1>
+          <p className="mt-2 text-[15px] leading-relaxed text-muted">
+            {loadFailed || error
+              ? "Check your connection and try again. If it keeps happening, let us know from the contact page."
+              : "The test isn't set up yet. Please check back soon."}
           </p>
-          <button
-            onClick={() => navigate("/")}
-            className="w-full px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 font-semibold"
-            style={{ backgroundColor: "var(--color-custom-2)" }}
-          >
-            Go Home
-          </button>
+          <div className="mt-6 flex justify-center gap-3">
+            <button onClick={startFresh} className="rounded-xl bg-ink px-5 py-2.5 text-sm font-medium text-white hover:bg-teal">
+              Try again
+            </button>
+            <button onClick={() => navigate("/")} className="rounded-xl border border-line bg-white px-5 py-2.5 text-sm font-medium text-ink hover:bg-paper">
+              Go home
+            </button>
+          </div>
         </div>
-      </div>
+      </TestShell>
     );
   }
 
-  const progress = getProgress();
+  // After answering, gently move to the next unanswered question on this page.
+  const handleAnswer = (qIndex, questionId, value) => {
+    setAnswer(questionId, value);
+    setSubmitError("");
+    const next = pageQuestions.slice(qIndex + 1).find((q) => !answers[q._id] && q._id !== questionId);
+    if (next && questionRefs.current[next._id]) {
+      setTimeout(() => questionRefs.current[next._id]?.scrollIntoView({ behavior: "smooth", block: "center" }), 180);
+    }
+  };
+
+  const goToPage = (p) => {
+    setCurrentPage(p);
+    scrollToTop();
+  };
+
+  const handleSubmit = async () => {
+    if (!isTestComplete()) {
+      setSubmitError("Answer every question before you finish.");
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      if (!isAuthenticated) {
+        const res = await submitTestGuest(getSessionId());
+        if (!res?.success) throw new Error(res?.message);
+        localStorage.setItem("mbti_test_answers", JSON.stringify(answers));
+        localStorage.setItem("mbti_test_completed", "true");
+        navigate("/login", {
+          state: {
+            from: { pathname: "/test" },
+            message: "Your MBTI result is ready. Sign in or create an account to save it and see your full report.",
+          },
+        });
+        return;
+      }
+      const res = await submitTest();
+      if (!res?.success) throw new Error(res?.message);
+      ["mbti_test_answers", "mbti_test_completed", "mbti_session_id"].forEach((k) => localStorage.removeItem(k));
+      navigate(res.result?.id ? `/result/${res.result.id}` : "/result");
+    } catch (e) {
+      setSubmitError(e?.message ? `We couldn't submit your answers: ${e.message}` : "We couldn't submit your answers. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen relative bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-8 overflow-hidden">
-      {/* Meteor shower background */}
-      <Meteors number={20} />
-
-      {/* Static stars background with CSS */}
-      <div className="absolute inset-0 stars-background opacity-60"></div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        {/* Header */}
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8 mb-8">
-          <div className="flex justify-between items-center mb-6">
-            <div>
-              <h1 className="text-4xl font-bold mb-2 text-white">
-                MBTI Personality Test
-              </h1>
-              <p className="text-neutral-100 text-lg">
-                Discover your unique personality type
-              </p>
-            </div>
-            <button
-              onClick={handleRestart}
-              className="px-8 py-3 text-white rounded-2xl transition-all duration-300 hover:scale-105 hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 font-semibold ml-auto"
-              style={{ backgroundColor: "var(--color-custom-2)" }}
-            >
-              Restart Test
-            </button>
-          </div>
-
-          {/* Navigation Message */}
-          {navigationMessage && (
-            <div className="mb-6 p-4 bg-blue-500/20 border border-blue-400/30 rounded-2xl backdrop-blur-sm">
-              <p className="text-blue-100 text-center font-medium">
-                {navigationMessage}
-              </p>
-            </div>
-          )}
-
-          {/* Progress Bar */}
-          <div className="relative w-full bg-white/20 backdrop-blur-sm border border-white/30 rounded-2xl h-3 mb-6 overflow-hidden">
-            <div
-              className="relative h-3 rounded-2xl transition-all duration-500 shadow-sm"
-              style={{
-                width: `${progress}%`,
-                backgroundColor: "var(--color-custom-2)",
-              }}
-            ></div>
-          </div>
-
-          <div className="flex justify-between items-center text-sm">
-            <span className="text-neutral-100 font-medium">
-              Page {currentPage + 1} of {totalPages} • Questions{" "}
-              {currentPage * questionsPerPage + 1}-
-              {Math.min((currentPage + 1) * questionsPerPage, questions.length)}{" "}
-              of {questions.length}
-            </span>
-            <span className="font-bold text-white">{progress}% Complete</span>
-          </div>
+    <TestShell test="mbti" title="MBTI personality test" shortTitle="MBTI" answered={answeredCount} total={total} onRestart={handleRestart}>
+      {currentPage === 0 && (
+        <div className="mb-10">
+          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">Your personality type</h1>
+          <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">
+            Read each statement and choose how much you agree. Go with your first instinct, and answer as you
+            usually are, not as you'd like to be. There are no right or wrong answers.
+          </p>
         </div>
+      )}
 
-        {/* Questions Grid */}
-        <div className="grid gap-6 mb-8">
-          {currentPageQuestions.map((question, index) => {
-            const actualQuestionIndex = currentPage * questionsPerPage + index;
-            const questionId = question._id;
-            const currentAnswer = answers[questionId] || "";
-
-            return (
-              <div
-                key={questionId}
-                data-question-index={index}
-                className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8 hover:bg-white/15 transition-all duration-300 group animate-slideInFromTop"
-              >
-                <div className="flex items-start justify-between mb-6">
-                  <div className="flex items-start space-x-4">
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 shadow-lg text-white font-bold text-lg"
-                      style={{ backgroundColor: "var(--color-custom-2)" }}
-                    >
-                      <span>{actualQuestionIndex + 1}</span>
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="text-xl font-semibold text-white leading-relaxed group-hover:text-neutral-100 transition-colors duration-200">
-                        {question.question}
-                      </h3>
-                    </div>
-                  </div>
-
-                  {/* Clear Selection Button - Top Right */}
-                  {currentAnswer && (
-                    <button
-                      onClick={() => handleClearSelection(index)}
-                      className="px-6 py-2 text-sm text-white rounded-2xl transition-all duration-300 hover:scale-105 hover:shadow-lg flex-shrink-0 font-medium transform animate-fadeIn"
-                      style={{ backgroundColor: "var(--color-custom-2)" }}
-                    >
-                      Clear Selection
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex justify-center items-center space-x-6 ml-14">
-                  {[
-                    {
-                      value: "1",
-                      label: "Strongly Disagree",
-                      size: "w-20 h-20",
-                      customColor: "var(--color-custom-6)",
-                    },
-                    {
-                      value: "2",
-                      label: "Disagree",
-                      size: "w-18 h-18",
-                      customColor: "var(--color-custom-8)",
-                    },
-                    {
-                      value: "3",
-                      label: "Neutral",
-                      size: "w-16 h-16",
-                      color: "bg-gray-100 hover:bg-gray-200 border-gray-300",
-                    },
-                    {
-                      value: "4",
-                      label: "Agree",
-                      size: "w-18 h-18",
-                      customColor: "var(--color-custom-9)",
-                    },
-                    {
-                      value: "5",
-                      label: "Strongly Agree",
-                      size: "w-20 h-20",
-                      customColor: "var(--color-custom-4)",
-                    },
-                  ].map((option) => (
-                    <div
-                      key={option.value}
-                      className="flex flex-col items-center space-y-2"
-                    >
-                      <label
-                        className="cursor-pointer group/option transition-all duration-200 hover:scale-110"
-                        title={option.label}
-                      >
-                        <input
-                          type="radio"
-                          name={`question-${questionId}`}
-                          value={option.value}
-                          checked={currentAnswer === option.value}
-                          onChange={() =>
-                            handleAnswerSelect(index, option.value)
-                          }
-                          className="sr-only"
-                        />
-                        <div
-                          className={`${option.size} ${
-                            option.color || ""
-                          } rounded-full border-2 transition-all duration-200 flex items-center justify-center ${
-                            currentAnswer === option.value
-                              ? "ring-2 shadow-lg transform scale-105"
-                              : "border-gray-300 hover:shadow-md"
-                          }`}
-                          style={
-                            currentAnswer === option.value
-                              ? {
-                                  backgroundColor:
-                                    option.customColor || "#e5e7eb",
-                                  borderColor: option.customColor || "#d1d5db",
-                                  filter: "brightness(0.7) saturate(1.2)",
-                                  boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                                }
-                              : option.customColor
-                              ? {
-                                  backgroundColor: option.customColor,
-                                  borderColor: option.customColor,
-                                  opacity: 0.8,
-                                }
-                              : {}
-                          }
-                        >
-                          {currentAnswer === option.value && (
-                            <svg
-                              className="w-6 h-6 text-white drop-shadow-md"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth="3"
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                          )}
-                        </div>
-                      </label>
-                      <span className="text-xs text-neutral-100 text-center font-medium max-w-20">
-                        {option.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+      {notice && (
+        <div role="status" className="mb-6 rounded-xl border border-teal/20 bg-teal/5 px-4 py-3 text-sm text-ink">
+          {notice}
         </div>
+      )}
 
-        {/* Navigation */}
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8">
-          <div className="flex justify-between items-center">
-            <button
-              onClick={handlePreviousPage}
-              disabled={currentPage === 0}
-              className="flex items-center space-x-2 px-8 py-4 bg-white/20 backdrop-blur-sm border border-white/30 text-white rounded-2xl hover:bg-white/30 hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 font-semibold"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M15 19l-7-7 7-7"
-                />
-              </svg>
-              <span>Previous</span>
-            </button>
-
-            <div className="text-center space-y-2">
-              <div className="flex items-center justify-center space-x-4">
-                {Array.from({ length: totalPages }, (_, i) => (
-                  <div
-                    key={i}
-                    className={`w-3 h-3 rounded-full transition-all duration-300 ${
-                      i === currentPage ? "scale-125" : "bg-gray-300"
-                    }`}
-                    style={
-                      i === currentPage
-                        ? { backgroundColor: "var(--color-custom-2)" }
-                        : {}
-                    }
-                  />
-                ))}
-              </div>
-              <p className="text-sm text-neutral-100 font-medium">
-                {Object.keys(answers).length} of {questions.length} questions
-                answered
-              </p>
-              {!isCurrentPageComplete() && currentPage < totalPages - 1 && (
-                <p className="text-sm text-yellow-300 font-medium">
-                  Please answer all questions on this page to continue
-                </p>
-              )}
-              {isTestComplete() && (
-                <p className="text-sm text-green-300 font-bold animate-pulse">
-                  ✓ All questions completed! Ready to submit.
-                </p>
-              )}
-            </div>
-
-            {currentPage === totalPages - 1 ? (
-              <button
-                onClick={handleSubmit}
-                disabled={!isTestComplete() || isLoading}
-                className="flex items-center space-x-2 px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 font-semibold"
-                style={{ backgroundColor: "var(--color-custom-2)" }}
-              >
-                <span>{isLoading ? "Submitting..." : "Submit Test"}</span>
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </button>
-            ) : (
-              <button
-                onClick={handleNextPage}
-                disabled={!isCurrentPageComplete()}
-                className="flex items-center space-x-2 px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 font-semibold"
-                style={{ backgroundColor: "var(--color-custom-2)" }}
-              >
-                <span>Next</span>
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M9 5l7 7-7 7"
-                  />
-                </svg>
-              </button>
-            )}
-          </div>
-        </div>
+      <div className="mb-4 flex items-center justify-between text-sm text-muted">
+        <span>
+          Page {currentPage + 1} of {totalPages}
+        </span>
+        <span className="tabular-nums sm:hidden">
+          {answeredCount}/{total} answered
+        </span>
       </div>
-    </div>
+
+      <ol className="grid gap-4">
+        {pageQuestions.map((q, i) => {
+          const value = answers[q._id] || "";
+          const number = start + i + 1;
+          return (
+            <li
+              key={q._id}
+              ref={(el) => (questionRefs.current[q._id] = el)}
+              className={`scroll-mt-28 rounded-2xl border bg-white p-5 transition-colors sm:p-7 ${
+                value ? "border-line" : "border-line shadow-[0_12px_30px_-24px_rgba(20,35,42,0.35)]"
+              }`}
+            >
+              <div className="flex items-start gap-4">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+                    value ? "bg-teal text-white" : "bg-mist text-muted"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {value ? (
+                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4">
+                      <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  ) : (
+                    number
+                  )}
+                </span>
+                <h2 id={`q-${q._id}`} className="flex-1 text-[17px] font-medium leading-relaxed text-ink sm:text-lg">
+                  <span className="sr-only">Question {number}: </span>
+                  {q.question}
+                </h2>
+                {value && (
+                  <button
+                    onClick={() => setAnswer(q._id, "")}
+                    className="shrink-0 rounded-md px-2 py-1 text-xs text-muted hover:bg-mist hover:text-ink"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <LikertScale
+                name={`q-${q._id}`}
+                labelledBy={`q-${q._id}`}
+                value={value}
+                onChange={(v) => handleAnswer(i, q._id, v)}
+              />
+            </li>
+          );
+        })}
+      </ol>
+
+      {submitError && (
+        <div role="alert" className="mt-6 rounded-xl border border-rose/30 bg-rose/10 px-4 py-3 text-sm text-ink">
+          {submitError}
+        </div>
+      )}
+
+      <div className="mt-8 flex items-center justify-between gap-4">
+        <button
+          onClick={() => goToPage(currentPage - 1)}
+          disabled={currentPage === 0}
+          className="rounded-xl border border-line bg-white px-5 py-3 text-sm font-medium text-ink transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Previous
+        </button>
+
+        <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+          {Array.from({ length: totalPages }, (_, p) => (
+            <span
+              key={p}
+              className={`h-1.5 rounded-full transition-all ${p === currentPage ? "w-6 bg-teal" : p < currentPage ? "w-1.5 bg-teal/40" : "w-1.5 bg-line"}`}
+            />
+          ))}
+        </div>
+
+        {isLastPage ? (
+          <button
+            onClick={handleSubmit}
+            disabled={!isTestComplete() || submitting}
+            className="flex items-center gap-2 rounded-xl bg-ink px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-teal disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {submitting ? "Working out your type…" : "See my result"}
+          </button>
+        ) : (
+          <button
+            onClick={() => goToPage(currentPage + 1)}
+            disabled={!pageComplete}
+            className="flex items-center gap-2 rounded-xl bg-ink px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-teal disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M3 8h10M9 4l4 4-4 4" />
+            </svg>
+          </button>
+        )}
+      </div>
+      {!pageComplete && (
+        <p className="mt-3 text-right text-xs text-muted">Answer every question on this page to continue.</p>
+      )}
+    </TestShell>
   );
 };
 

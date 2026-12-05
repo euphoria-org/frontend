@@ -1,9 +1,28 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { usePERMA } from "../../context/PERMAContext";
 import { useAuth } from "../../context/AuthContext";
 import { PERMATestSkeleton } from "../common/skeletons";
-import Meteors from "../common/Meteors";
+import TestShell from "../tests/TestShell";
+import QuestionCard from "../tests/QuestionCard";
+import ScaleTen from "../tests/ScaleTen";
+import PageNav from "../tests/PageNav";
+import LoadProblem from "../tests/LoadProblem";
+
+const QUESTIONS_PER_PAGE = 5;
+const KEYS = ["perma_test_answers", "perma_test_completed", "perma_session_id"];
+const isAnswered = (v) => v !== undefined && v !== null && v !== "";
+
+const getSessionId = () => {
+  let id = localStorage.getItem("perma_session_id");
+  if (!id) {
+    id = `session_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+    localStorage.setItem("perma_session_id", id);
+  }
+  return id;
+};
+
+const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
 const PERMATest = () => {
   const navigate = useNavigate();
@@ -11,7 +30,6 @@ const PERMATest = () => {
   const { isAuthenticated } = useAuth();
   const {
     questions,
-    currentQuestion,
     answers,
     isLoading,
     error,
@@ -23,491 +41,188 @@ const PERMATest = () => {
     resetTest,
     clearError,
     isTestComplete,
-    getProgress,
   } = usePERMA();
 
-  const [currentPage, setCurrentPage] = useState(0);
-  const [showSkeleton, setShowSkeleton] = useState(true);
-  const [navigationMessage, setNavigationMessage] = useState("");
-  const questionsPerPage = 5;
+  const [page, setPage] = useState(0);
+  const [notice, setNotice] = useState(location.state?.message || "");
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const refs = useRef({});
 
-  // Generate session ID if not exists
-  const getSessionId = () => {
-    let sessionId = localStorage.getItem("perma_session_id");
-    if (!sessionId) {
-      sessionId = `session_${Date.now()}_${Math.random()
-        .toString(36)
-        .substr(2, 9)}`;
-      localStorage.setItem("perma_session_id", sessionId);
-    }
-    return sessionId;
+  const startFresh = async () => {
+    clearError();
+    setLoadFailed(false);
+    const res = await startTest();
+    if (!res?.success) setLoadFailed(true);
   };
 
-  // Handle navigation messages
   useEffect(() => {
-    if (location.state?.message) {
-      setNavigationMessage(location.state.message);
-      setTimeout(() => {
-        setNavigationMessage("");
-        navigate(location.pathname, { replace: true });
-      }, 5000);
-    }
-  }, [location.state, navigate, location.pathname]);
+    if (!location.state?.message) return;
+    const t = setTimeout(() => {
+      setNotice("");
+      navigate(location.pathname, { replace: true });
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
-    const testCompleted = localStorage.getItem("perma_test_completed");
-    const sessionId = localStorage.getItem("perma_session_id");
-
-    if (isAuthenticated && testCompleted === "true" && sessionId) {
+    const completed = localStorage.getItem("perma_test_completed") === "true";
+    if (isAuthenticated && completed && localStorage.getItem("perma_session_id")) {
       navigate("/perma-result", { replace: true });
       return;
     }
-
-    if (!testInProgress && questions.length === 0) {
-      handleStartTest();
-    }
+    if (!testInProgress && questions.length === 0) startFresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testInProgress, questions.length, isAuthenticated, navigate]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowSkeleton(false);
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const storedAnswers = localStorage.getItem("perma_test_answers");
-
-    if (storedAnswers && questions.length > 0) {
-      try {
-        const parsedAnswers = JSON.parse(storedAnswers);
-        Object.entries(parsedAnswers).forEach(([questionId, answer]) => {
-          setAnswer(questionId, answer);
-        });
-      } catch (error) {
-        console.error("Error restoring test answers:", error);
-        localStorage.removeItem("perma_test_answers");
-        localStorage.removeItem("perma_test_completed");
-        localStorage.removeItem("perma_session_id");
-      }
+    const stored = localStorage.getItem("perma_test_answers");
+    if (!stored || questions.length === 0) return;
+    try {
+      Object.entries(JSON.parse(stored)).forEach(([id, a]) => setAnswer(id, a));
+    } catch {
+      KEYS.forEach((k) => localStorage.removeItem(k));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questions.length]);
 
-  const getCurrentPageQuestions = () => {
-    const startIndex = currentPage * questionsPerPage;
-    const endIndex = Math.min(startIndex + questionsPerPage, questions.length);
-    return questions.slice(startIndex, endIndex);
+  if (isLoading && questions.length === 0) return <PERMATestSkeleton />;
+
+  const total = questions.length;
+  const answeredCount = questions.filter((q) => isAnswered(answers[q._id])).length;
+  const totalPages = Math.max(1, Math.ceil(total / QUESTIONS_PER_PAGE));
+  const start = page * QUESTIONS_PER_PAGE;
+  const pageQuestions = questions.slice(start, start + QUESTIONS_PER_PAGE);
+  const pageComplete = pageQuestions.every((q) => isAnswered(answers[q._id]));
+
+  const handleRestart = () => {
+    resetTest();
+    setPage(0);
+    setSubmitError("");
+    KEYS.slice(0, 2).forEach((k) => localStorage.removeItem(k));
+    scrollToTop();
+    startFresh();
   };
 
-  const isCurrentPageComplete = () => {
-    const startIndex = currentPage * questionsPerPage;
-    const endIndex = Math.min(startIndex + questionsPerPage, questions.length);
+  const shell = (children) => (
+    <TestShell test="perma" title="PERMA wellbeing test" shortTitle="PERMA" answered={answeredCount} total={total} onRestart={handleRestart}>
+      {children}
+    </TestShell>
+  );
 
-    for (let i = startIndex; i < endIndex; i++) {
-      if (answers[questions[i]._id] === undefined) {
-        return false;
-      }
-    }
-    return true;
+  if (total === 0) return shell(<LoadProblem failed={loadFailed || !!error} onRetry={startFresh} />);
+
+  const handleAnswer = (i, id, value) => {
+    setAnswer(id, value);
+    setSubmitError("");
+    const next = pageQuestions.slice(i + 1).find((q) => !isAnswered(answers[q._id]));
+    if (next) setTimeout(() => refs.current[next._id]?.scrollIntoView({ behavior: "smooth", block: "center" }), 180);
   };
 
-  const totalPages = Math.ceil(questions.length / questionsPerPage);
-  const currentPageQuestions = getCurrentPageQuestions();
-  const scaleOptions = Array.from({ length: 11 }, (_, index) => index);
-
-  const handleStartTest = async () => {
-    clearError();
-    const result = await startTest();
-    if (!result.success) {
-      console.error("Failed to start test:", result.message);
-    }
-  };
-
-  const handleAnswerSelect = (questionIndex, answer) => {
-    const actualQuestionIndex = currentPage * questionsPerPage + questionIndex;
-    if (questions.length > 0 && questions[actualQuestionIndex]) {
-      const questionId = questions[actualQuestionIndex]._id;
-      setAnswer(questionId, answer);
-    }
-  };
-
-  const handleNextPage = () => {
-    if (currentPage < totalPages - 1) {
-      setCurrentPage(currentPage + 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
-  const handlePreviousPage = () => {
-    if (currentPage > 0) {
-      setCurrentPage(currentPage - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+  const goTo = (p) => {
+    setPage(p);
+    scrollToTop();
   };
 
   const handleSubmit = async () => {
     if (!isTestComplete()) {
-      alert("Please answer all questions before submitting.");
+      setSubmitError("Answer every question before you finish.");
       return;
     }
-
-    if (!isAuthenticated) {
-      try {
-        const sessionId = getSessionId();
-        const response = await submitTestGuest(sessionId);
-
-        if (response.success) {
-          localStorage.setItem("perma_test_answers", JSON.stringify(answers));
-          localStorage.setItem("perma_test_completed", "true");
-
-          navigate("/login", {
-            state: {
-              from: { pathname: "/perma-test" },
-              message:
-                "Please log in to save your test results and view your personalized PERMA report.",
-            },
-          });
-        } else {
-          alert(response.message || "Failed to submit test");
-        }
-      } catch (error) {
-        console.error("Error submitting test:", error);
-        alert("Failed to submit test. Please try again.");
-      }
-      return;
-    }
-
+    setSubmitting(true);
+    setSubmitError("");
     try {
-      const response = await submitTest();
-
-      if (response && response.success) {
-        localStorage.removeItem("perma_test_answers");
-        localStorage.removeItem("perma_test_completed");
-        localStorage.removeItem("perma_session_id");
-
-        if (response.result && response.result.id) {
-          navigate(`/perma-result/${response.result.id}`);
-        } else {
-          navigate("/perma-result");
-        }
-      } else {
-        alert(response?.message || "Failed to submit test");
+      if (!isAuthenticated) {
+        const res = await submitTestGuest(getSessionId());
+        if (!res?.success) throw new Error(res?.message);
+        localStorage.setItem("perma_test_answers", JSON.stringify(answers));
+        localStorage.setItem("perma_test_completed", "true");
+        navigate("/login", {
+          state: {
+            from: { pathname: "/perma-test" },
+            message: "Your PERMA result is ready. Sign in or create an account to save it and see your full report.",
+          },
+        });
+        return;
       }
-    } catch (error) {
-      console.error("Error submitting test:", error);
-      alert("Failed to submit test. Please try again.");
+      const res = await submitTest();
+      if (!res?.success) throw new Error(res?.message);
+      KEYS.forEach((k) => localStorage.removeItem(k));
+      navigate(res.result?.id ? `/perma-result/${res.result.id}` : "/perma-result");
+    } catch (e) {
+      setSubmitError(e?.message ? `We couldn't submit your answers: ${e.message}` : "We couldn't submit your answers. Try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleRestart = () => {
-    resetTest();
-    setCurrentPage(0);
-    handleStartTest();
-  };
-
-  if (isLoading || showSkeleton) {
-    return <PERMATestSkeleton />;
-  }
-
-  if (error) {
-    clearError();
-  }
-
-  if (questions.length === 0) {
-    return (
-      <div className="min-h-screen flex items-center justify-center relative bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 overflow-hidden">
-        <Meteors number={5} />
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-12 max-w-md w-full text-center relative z-10">
-          <div className="w-16 h-16 bg-gradient-to-br from-yellow-500 to-orange-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <svg
-              className="w-8 h-8 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-              />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-4">
-            No Questions Available
-          </h2>
-          <p className="text-neutral-100 mb-8 leading-relaxed">
-            There are no test questions available at the moment. Please try
-            again later.
+  return shell(
+    <>
+      {page === 0 && (
+        <div className="mb-10">
+          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">How you're doing</h1>
+          <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">
+            Rate each statement from 0 to 10 based on how you've felt over the past few weeks. Use the whole scale, and go
+            with what's true for you rather than what you think it should be.
           </p>
-          <button
-            onClick={() => navigate("/")}
-            className="w-full px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 font-semibold"
-            style={{ backgroundColor: "var(--color-custom-2)" }}
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className="mb-6 rounded-xl border border-teal/20 bg-teal/5 px-4 py-3 text-sm text-ink">
+          {notice}
+        </div>
+      )}
+
+      <div className="mb-4 flex items-center justify-between text-sm text-muted">
+        <span>
+          Page {page + 1} of {totalPages}
+        </span>
+        <span className="tabular-nums sm:hidden">
+          {answeredCount}/{total} answered
+        </span>
+      </div>
+
+      <ol className="grid gap-4">
+        {pageQuestions.map((q, i) => (
+          <QuestionCard
+            key={q._id}
+            ref={(el) => (refs.current[q._id] = el)}
+            id={q._id}
+            number={start + i + 1}
+            text={q.question}
+            answered={isAnswered(answers[q._id])}
           >
-            Go Home
-          </button>
+            <ScaleTen
+              name={`q-${q._id}`}
+              labelledBy={`q-${q._id}`}
+              value={answers[q._id]}
+              onChange={(v) => handleAnswer(i, q._id, v)}
+            />
+          </QuestionCard>
+        ))}
+      </ol>
+
+      {submitError && (
+        <div role="alert" className="mt-6 rounded-xl border border-rose/30 bg-rose/10 px-4 py-3 text-sm text-ink">
+          {submitError}
         </div>
-      </div>
-    );
-  }
+      )}
 
-  const progress = getProgress();
-
-  return (
-    <div className="min-h-screen relative bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-8 overflow-hidden">
-      <Meteors number={20} />
-      <div className="absolute inset-0 stars-background opacity-60"></div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        {/* Header */}
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8 mb-8">
-          <div className="flex justify-between items-center mb-6">
-            <div>
-              <h1 className="text-4xl font-bold mb-2 text-white">
-                PERMA Wellbeing Assessment
-              </h1>
-              <p className="text-neutral-100 text-lg">
-                Discover your psychological wellbeing across 5 dimensions
-              </p>
-            </div>
-            <button
-              onClick={handleRestart}
-              className="px-8 py-3 text-white rounded-2xl transition-all duration-300 hover:scale-105 hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 font-semibold ml-auto"
-              style={{ backgroundColor: "var(--color-custom-2)" }}
-            >
-              Restart Test
-            </button>
-          </div>
-
-          {navigationMessage && (
-            <div className="mb-6 p-4 bg-blue-500/20 border border-blue-400/30 rounded-2xl backdrop-blur-sm">
-              <p className="text-blue-100 text-center font-medium">
-                {navigationMessage}
-              </p>
-            </div>
-          )}
-
-          {/* Progress Bar */}
-          <div className="relative w-full bg-white/20 backdrop-blur-sm border border-white/30 rounded-2xl h-3 mb-6 overflow-hidden">
-            <div
-              className="relative h-3 rounded-2xl transition-all duration-500 shadow-sm"
-              style={{
-                width: `${progress}%`,
-                backgroundColor: "var(--color-custom-2)",
-              }}
-            ></div>
-          </div>
-
-          <div className="flex justify-between items-center text-sm">
-            <span className="text-neutral-100 font-medium">
-              Page {currentPage + 1} of {totalPages} • Questions{" "}
-              {currentPage * questionsPerPage + 1}-
-              {Math.min((currentPage + 1) * questionsPerPage, questions.length)}{" "}
-              of {questions.length}
-            </span>
-            <span className="font-bold text-white">{progress}% Complete</span>
-          </div>
-        </div>
-
-        {/* Questions Grid */}
-        <div className="grid gap-6 mb-8">
-          {currentPageQuestions.map((question, index) => {
-            const actualQuestionIndex = currentPage * questionsPerPage + index;
-            const questionId = question._id;
-            const currentAnswer = answers[questionId];
-
-            return (
-              <div
-                key={questionId}
-                data-question-index={index}
-                className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8 hover:bg-white/15 transition-all duration-300 group animate-slideInFromTop"
-              >
-                <div className="flex items-start justify-between mb-6">
-                  <div className="flex items-start space-x-4">
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 shadow-lg text-white font-bold text-lg"
-                      style={{ backgroundColor: "var(--color-custom-2)" }}
-                    >
-                      <span>{actualQuestionIndex + 1}</span>
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="text-xl font-semibold text-white leading-relaxed group-hover:text-neutral-100 transition-colors duration-200">
-                        {question.question}
-                      </h3>
-                      <p className="text-sm text-neutral-200 mt-2">
-                        Dimension: <span className="font-semibold">{question.dimensionName}</span>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 0-10 Scale Selector */}
-                <div className="ml-14">
-                  <div className="flex justify-between items-center mb-3">
-                    <span className="text-sm text-neutral-200">Not at all (0)</span>
-                    <span className="text-sm text-neutral-200">Completely (10)</span>
-                  </div>
-                  <div className="relative pt-6 pb-2">
-                    <div className="relative flex justify-between items-center">
-                      {scaleOptions.map((value) => {
-                        const isSelected = currentAnswer === value;
-
-                        return (
-                          <button
-                            type="button"
-                            key={value}
-                            onClick={() => handleAnswerSelect(index, value)}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                handleAnswerSelect(index, value);
-                              }
-                            }}
-                            className={`w-10 h-10 flex items-center justify-center rounded-full border transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-white/30 ${
-                              isSelected
-                                ? "text-slate-900 font-bold scale-110"
-                                : "text-white/80 hover:scale-105"
-                            }`}
-                            style={{
-                              backgroundColor: isSelected
-                                ? "var(--color-custom-2)"
-                                : "rgba(255,255,255,0.12)",
-                              borderColor: isSelected
-                                ? "var(--color-custom-2)"
-                                : "rgba(255,255,255,0.25)",
-                            }}
-                          >
-                            {value}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="flex justify-center mt-4">
-                    <div
-                      className="px-5 py-2 rounded-2xl text-white font-semibold shadow-md border border-white/20"
-                      style={{ backgroundColor: "rgba(255,255,255,0.08)" }}
-                    >
-                      <span className="text-sm text-neutral-200 mr-2">Selected:</span>
-                      <span className="text-2xl font-bold">
-                        {currentAnswer !== undefined ? currentAnswer : "—"}
-                      </span>
-                      <span className="text-sm ml-1 text-neutral-200">/ 10</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Navigation */}
-        <div className="bg-white/10 backdrop-blur-lg border border-white/20 shadow-lg rounded-3xl p-8">
-          <div className="flex justify-between items-center">
-            <button
-              onClick={handlePreviousPage}
-              disabled={currentPage === 0}
-              className="flex items-center space-x-2 px-8 py-4 bg-white/20 backdrop-blur-sm border border-white/30 text-white rounded-2xl hover:bg-white/30 hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 font-semibold"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M15 19l-7-7 7-7"
-                />
-              </svg>
-              <span>Previous</span>
-            </button>
-
-            <div className="text-center space-y-2">
-              <div className="flex items-center justify-center space-x-4">
-                {Array.from({ length: totalPages }, (_, i) => (
-                  <div
-                    key={i}
-                    className={`w-3 h-3 rounded-full transition-all duration-300 ${
-                      i === currentPage ? "scale-125" : "bg-gray-300"
-                    }`}
-                    style={
-                      i === currentPage
-                        ? { backgroundColor: "var(--color-custom-2)" }
-                        : {}
-                    }
-                  />
-                ))}
-              </div>
-              <p className="text-sm text-neutral-100 font-medium">
-                {Object.keys(answers).length} of {questions.length} questions
-                answered
-              </p>
-              {!isCurrentPageComplete() && currentPage < totalPages - 1 && (
-                <p className="text-sm text-yellow-300 font-medium">
-                  Please answer all questions on this page to continue
-                </p>
-              )}
-              {isTestComplete() && (
-                <p className="text-sm text-green-300 font-bold animate-pulse">
-                  ✓ All questions completed! Ready to submit.
-                </p>
-              )}
-            </div>
-
-            {currentPage === totalPages - 1 ? (
-              <button
-                onClick={handleSubmit}
-                disabled={!isTestComplete() || isLoading}
-                className="flex items-center space-x-2 px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 font-semibold"
-                style={{ backgroundColor: "var(--color-custom-2)" }}
-              >
-                <span>{isLoading ? "Submitting..." : "Submit Test"}</span>
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </button>
-            ) : (
-              <button
-                onClick={handleNextPage}
-                disabled={!isCurrentPageComplete()}
-                className="flex items-center space-x-2 px-8 py-4 text-white rounded-2xl hover:scale-105 transition-all duration-300 shadow-lg focus:outline-none focus:ring-4 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 font-semibold"
-                style={{ backgroundColor: "var(--color-custom-2)" }}
-              >
-                <span>Next</span>
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M9 5l7 7-7 7"
-                  />
-                </svg>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+      <PageNav
+        page={page}
+        totalPages={totalPages}
+        canNext={pageComplete}
+        canSubmit={isTestComplete()}
+        onPrev={() => goTo(page - 1)}
+        onNext={() => goTo(page + 1)}
+        onSubmit={handleSubmit}
+        submitting={submitting}
+        submitLabel="See my wellbeing"
+        accent="bg-marigold"
+      />
+    </>
   );
 };
 

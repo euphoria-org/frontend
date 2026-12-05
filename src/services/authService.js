@@ -79,6 +79,14 @@ export const authService = {
     }
   },
 
+  resendVerification: async () => {
+    try {
+      return await apiConnector("POST", API_ENDPOINTS.AUTH.RESEND_VERIFICATION, {});
+    } catch (error) {
+      return { success: false, message: error.message || "Couldn't send a new link" };
+    }
+  },
+
   // Forgot password
   forgotPassword: async (email) => {
     try {
@@ -224,7 +232,7 @@ export const authService = {
         token: null,
         isAuthenticated: false,
       };
-    } catch (error) {
+    } catch {
       return {
         user: null,
         token: null,

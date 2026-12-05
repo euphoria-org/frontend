@@ -1,266 +1,54 @@
 @import "tailwindcss";
 
-.cantarell-regular {
-  font-family: "Cantarell", sans-serif;
-  font-weight: 400;
-  font-style: normal;
-}
-
-.cantarell-bold {
-  font-family: "Cantarell", sans-serif;
-  font-weight: 700;
-  font-style: normal;
-}
-
-.cantarell-regular-italic {
-  font-family: "Cantarell", sans-serif;
-  font-weight: 400;
-  font-style: italic;
-}
-
-.cantarell-bold-italic {
-  font-family: "Cantarell", sans-serif;
-  font-weight: 700;
-  font-style: italic;
-}
-
-* {
-  font-family: "Cantarell", sans-serif;
-}
-
+/* Euphoria — Calm Clarity theme (2026 redesign) */
 @theme {
-  --color-navbar-link: #848897;
-  --color-header: #282828;
-  --color-primary: #35063e;
-  --color-primary-light: #4e2460;
-  --color-primary-dark: #230229;
-  --color-secondary: #aa4dc1;
-  --color-accent: #ffb84c;
-  --color-background: #ffffff;
-  --color-text-dark: #000000;
-  --color-text-light: #f5f5f5;
-  --color-gray-light: #e0e0e0;
-  --color-gray-dark: #333333;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  --color-purple-50: #faf5ff;
-  --color-purple-100: #f3e8ff;
-  --color-purple-200: #e9d5ff;
-  --color-purple-300: #d8b4fe;
-  --color-purple-400: #c084fc;
-  --color-purple-500: #aa4dc1;
-  --color-purple-600: #4e2460;
-  --color-purple-700: #35063e;
-  --color-purple-800: #230229;
-  --color-purple-900: #1c0a22;
-
-  --color-gray-50: #f9fafb;
-  --color-gray-100: #e0e0e0;
-  --color-gray-200: #e5e7eb;
-  --color-gray-300: #d1d5db;
-  --color-gray-400: #9ca3af;
-  --color-gray-500: #6b7280;
-  --color-gray-600: #333333;
-  --color-gray-700: #374151;
-  --color-gray-800: #1f2937;
-  --color-gray-900: #111827;
-
-  --color-amber-50: #fffbeb;
-  --color-amber-100: #fef3c7;
-  --color-amber-200: #fde68a;
-  --color-amber-300: #fcd34d;
-  --color-amber-400: #fbbf24;
-  --color-amber-500: #ffb84c;
-  --color-amber-600: #d97706;
-  --color-amber-700: #b45309;
-  --color-amber-800: #92400e;
-  --color-amber-900: #78350f;
-
-  --color-light-blue: #c6ecff;
-  --color-light-lavender: #e0d5ff;
-
-  --color-custom-1: #ced4f1;
-  --color-custom-2: #446f7c;
-  --color-custom-3: #ececfb;
-  --color-custom-4: #759fbd;
-  --color-custom-5: #656b81;
-  --color-custom-6: #9494cd;
-  --color-custom-7: #6a7582;
-  --color-custom-8: #aeb3db;
-  --color-custom-9: #9eb9d0;
-  --color-custom-10: #9ca5b2;
-}
-
-::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--color-custom-3);
-  border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(
-    45deg,
-    var(--color-custom-2),
-    var(--color-custom-4)
-  );
-  border-radius: 10px;
-  border: 2px solid var(--color-custom-3);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(
-    45deg,
-    var(--color-custom-4),
-    var(--color-custom-2)
-  );
-}
-
-::-webkit-scrollbar-corner {
-  background: var(--color-custom-3);
+  --color-ink: #14232a; /* text: stability */
+  --color-teal: #1e6f6a; /* primary: trust and calm · MBTI */
+  --color-teal-2: #2c8c84;
+  --color-sage: #8db596; /* growth, success */
+  --color-marigold: #e9a23b; /* optimism · PERMA */
+  --color-indigo: #3d5a98; /* focus · IQ */
+  --color-rose: #c9667a; /* empathy · EQ */
+  --color-paper: #f5f7f4; /* page background */
+  --color-mist: #e4edea; /* soft fills */
+  --color-line: #d3ddd9; /* borders */
+  --color-muted: #5b6b70; /* secondary text */
+  --color-night: #0b1416; /* dark sections */
+  --color-night-2: #101c1f;
+  --color-night-line: #1f3236;
 }
 
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-custom-2) var(--color-custom-3);
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
-.custom-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-custom-2) transparent;
+html {
+  scroll-behavior: smooth;
+}
+/* Lenis drives smooth scrolling on the landing page; let it own scroll behaviour there. */
+html.lenis,
+html.lenis body {
+  scroll-behavior: auto;
 }
 
-.custom-scrollbar::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-  border-radius: 6px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--color-custom-2);
-  border-radius: 6px;
-  border: 1px solid transparent;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--color-custom-4);
-}
-
-@keyframes fadeIn {
+/* Page-load rise. Content stays visible at rest. */
+@keyframes rise {
   from {
-    opacity: 0;
-    transform: translateY(-10px);
+    transform: translateY(10px);
+    opacity: 0.001;
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.3s ease-out;
-}
-
-@keyframes slideInFromTop {
-  from {
-    opacity: 0;
-    transform: translateY(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-slideInFromTop {
-  animation: slideInFromTop 0.4s ease-out;
-}
-
-@keyframes meteorAnimation {
-  0% {
-    transform: translateX(-100px) translateY(-100px);
-    opacity: 0;
-  }
-  10% {
+    transform: none;
     opacity: 1;
   }
-  90% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(calc(100vw + 100px)) translateY(calc(100vh + 100px));
-    opacity: 0;
-  }
+}
+.animate-rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.meteor::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 50px;
-  height: 2px;
-  background: linear-gradient(135deg, transparent, rgba(255, 255, 255, 0.8));
-  border-radius: 999px;
-  transform: rotate(45deg) translate(-25px, -1px);
-  transform-origin: right center;
-}
-
-.animate-meteor-effect {
-  animation: meteorAnimation;
-  animation-iteration-count: infinite;
-  animation-timing-function: linear;
-}
-
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.2);
-  }
-}
-
-.stars-background {
-  background-image: radial-gradient(2px 2px at 20px 30px, #fff, transparent),
-    radial-gradient(2px 2px at 40px 70px, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(1px 1px at 90px 40px, #fff, transparent),
-    radial-gradient(
-      1px 1px at 130px 80px,
-      rgba(255, 255, 255, 0.6),
-      transparent
-    ),
-    radial-gradient(2px 2px at 160px 30px, #fff, transparent),
-    radial-gradient(
-      1px 1px at 200px 90px,
-      rgba(255, 255, 255, 0.8),
-      transparent
-    ),
-    radial-gradient(2px 2px at 240px 50px, #fff, transparent),
-    radial-gradient(
-      1px 1px at 280px 120px,
-      rgba(255, 255, 255, 0.7),
-      transparent
-    ),
-    radial-gradient(1px 1px at 320px 20px, #fff, transparent),
-    radial-gradient(
-      2px 2px at 360px 100px,
-      rgba(255, 255, 255, 0.6),
-      transparent
-    );
-  background-repeat: repeat;
-  background-size: 400px 200px;
-}
-
+/* Loading placeholders (Bone) */
 @keyframes shimmer {
   0% {
     background-position: -200% 0;
@@ -269,132 +57,80 @@
     background-position: 200% 0;
   }
 }
-
-@keyframes pulse-shimmer {
-  0%,
-  100% {
-    background-position: -200% 0;
-    opacity: 0.6;
-  }
-  50% {
-    background-position: 200% 0;
-    opacity: 0.9;
-  }
+.skeleton-bone {
+  background: linear-gradient(90deg, var(--color-mist) 0%, #eef3f1 45%, var(--color-mist) 90%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
 }
 
-@keyframes gentle-pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.7;
-    transform: scale(1.02);
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .skeleton-bone {
+    animation: none;
   }
 }
 
-@keyframes fadeInUp {
-  0% {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-paper);
+}
+::-webkit-scrollbar-thumb {
+  background: #c3cfcb;
+  border: 3px solid var(--color-paper);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+}
+::-webkit-scrollbar-corner {
+  background: var(--color-paper);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c3cfcb var(--color-paper);
+}
+.custom-scrollbar {
+  scrollbar-color: #c3cfcb transparent;
+}
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #c3cfcb;
+  border: 2px solid transparent;
+  border-radius: 999px;
 }
 
-.animate-shimmer {
-  animation: shimmer 1.5s ease-in-out infinite;
-}
-
-.animate-pulse-shimmer {
-  animation: pulse-shimmer 2s ease-in-out infinite;
-}
-
-.animate-gentle-pulse {
-  animation: gentle-pulse 3s ease-in-out infinite;
-}
-
-.personality-card {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-}
-
-@media (max-width: 640px) {
-  .avatar-container {
-    width: 200px;
-    height: 200px;
-  }
-}
-
-@media (min-width: 641px) and (max-width: 1024px) {
-  .avatar-container {
-    width: 224px;
-    height: 224px;
-  }
-}
-
-@media (min-width: 1025px) {
-  .avatar-container {
-    width: 256px;
-    height: 256px;
-  }
-}
-
+/* Aura chat bubbles. Text colour comes from the bubble. */
 .chatbot-message {
-  line-height: 1.5;
+  line-height: 1.55;
 }
-
-.chatbot-message p {
-  margin-bottom: 0.5rem;
+.chatbot-message p + p,
+.chatbot-message p + ul,
+.chatbot-message ul + p {
+  margin-top: 0.5rem;
 }
-
-.chatbot-message p:last-child {
-  margin-bottom: 0;
+.chatbot-message ul {
+  padding-left: 1.1rem;
+  list-style: disc;
 }
-
+.chatbot-message li + li {
+  margin-top: 0.2rem;
+}
 .chatbot-message strong {
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.95);
 }
-
-.chatbot-message em {
-  font-style: italic;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.chatbot-message ul,
-.chatbot-message ol {
-  margin: 0.5rem 0;
-  padding-left: 1.2rem;
-}
-
-.chatbot-message li {
-  margin-bottom: 0.25rem;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.chatbot-message ul li {
-  list-style-type: disc;
-}
-
-.chatbot-message ol li {
-  list-style-type: decimal;
-}
-
 .chatbot-message code {
-  background-color: rgba(255, 255, 255, 0.1);
-  padding: 0.125rem 0.25rem;
+  background-color: rgba(20, 35, 42, 0.08);
+  padding: 0.1rem 0.3rem;
   border-radius: 0.25rem;
-  font-size: 0.875rem;
-  font-family: "Courier New", monospace;
-}
-
-.chatbot-message br {
-  margin-bottom: 0.25rem;
+  font-size: 0.85em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }

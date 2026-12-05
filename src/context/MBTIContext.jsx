@@ -181,12 +181,11 @@ export const MBTIProvider = ({ children }) => {
       dispatch({ type: MBTIActionTypes.SET_LOADING, payload: true });
       dispatch({ type: MBTIActionTypes.CLEAR_ERROR });
 
-      const answersArray = Object.entries(state.answers).map(
-        ([questionId, answer]) => ({
-          questionId,
-          answer,
-        })
-      );
+      // Send answers in question order: the server scores them by position.
+      const answersArray = state.questions.map((q) => ({
+        questionId: q._id,
+        answer: state.answers[q._id],
+      }));
 
       const response = await mbtiService.submitTest(answersArray);
 
@@ -221,12 +220,11 @@ export const MBTIProvider = ({ children }) => {
       dispatch({ type: MBTIActionTypes.SET_LOADING, payload: true });
       dispatch({ type: MBTIActionTypes.CLEAR_ERROR });
 
-      const answersArray = Object.entries(state.answers).map(
-        ([questionId, answer]) => ({
-          questionId,
-          answer,
-        })
-      );
+      // Send answers in question order: the server scores them by position.
+      const answersArray = state.questions.map((q) => ({
+        questionId: q._id,
+        answer: state.answers[q._id],
+      }));
 
       const response = await mbtiService.submitTestGuest(
         answersArray,
@@ -328,14 +326,16 @@ export const MBTIProvider = ({ children }) => {
 
   // Check if test is complete
   const isTestComplete = () => {
-    return Object.keys(state.answers).length === state.questions.length;
+    // Cleared answers are stored as "", so count only real selections.
+    const answered = Object.values(state.answers).filter(Boolean).length;
+    return state.questions.length > 0 && answered === state.questions.length;
   };
 
   // Get progress percentage
   const getProgress = () => {
     if (state.questions.length === 0) return 0;
     return Math.round(
-      (Object.keys(state.answers).length / state.questions.length) * 100
+      (Object.values(state.answers).filter(Boolean).length / state.questions.length) * 100
     );
   };
 

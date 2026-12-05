@@ -1,0 +1,123 @@
+// Original descriptions for the 16 MBTI types, written for Euphoria.
+// Each: nickname, one-line summary, strengths, things to watch, and where they tend to thrive.
+export const MBTI_TYPES = {
+  INTJ: {
+    name: "The Architect",
+    summary: "A long-range planner who turns big ideas into workable systems and quietly raises the bar.",
+    strengths: ["Strategic thinking", "Independent judgement", "High standards", "Sees the whole system"],
+    watch: ["Can come across as distant", "May dismiss ideas that aren't fully reasoned"],
+    thrives: "Roles with complex problems, autonomy and room to design how things should work.",
+  },
+  INTP: {
+    name: "The Logician",
+    summary: "A curious analyst who loves to understand how things work and question accepted answers.",
+    strengths: ["Original ideas", "Precise reasoning", "Open-minded", "Calm under complexity"],
+    watch: ["Can lose interest once a puzzle is solved", "May overthink before acting"],
+    thrives: "Research, analysis or building, with time to explore ideas deeply.",
+  },
+  ENTJ: {
+    name: "The Commander",
+    summary: "A decisive organiser who sets direction, rallies people and drives towards results.",
+    strengths: ["Clear decisions", "Natural leadership", "Efficient", "Confident under pressure"],
+    watch: ["Can push too hard or too fast", "May overlook how people feel about a plan"],
+    thrives: "Leading teams or projects where goals are ambitious and progress is visible.",
+  },
+  ENTP: {
+    name: "The Debater",
+    summary: "A quick, inventive thinker who enjoys testing ideas and finding a new angle on any problem.",
+    strengths: ["Inventive", "Quick-witted", "Adaptable", "Great at brainstorming"],
+    watch: ["Starts more than they finish", "May argue for the sake of it"],
+    thrives: "Fast-moving work with variety, new challenges and people to bounce ideas off.",
+  },
+  INFJ: {
+    name: "The Advocate",
+    summary: "A thoughtful idealist who reads people well and works steadily towards a meaningful vision.",
+    strengths: ["Insightful about people", "Principled", "Thoughtful listener", "Long-term focus"],
+    watch: ["Can take on others' problems as their own", "May burn out by over-committing"],
+    thrives: "Purpose-led work such as counselling, writing, design or teaching.",
+  },
+  INFP: {
+    name: "The Mediator",
+    summary: "A gentle, values-led person who seeks meaning and brings warmth and creativity to what they care about.",
+    strengths: ["Empathetic", "Creative", "True to their values", "Open to others' views"],
+    watch: ["Can be very self-critical", "May avoid conflict even when it's needed"],
+    thrives: "Creative or helping work where their values and individuality are respected.",
+  },
+  ENFJ: {
+    name: "The Protagonist",
+    summary: "A warm, encouraging leader who brings people together and helps them grow.",
+    strengths: ["Inspiring", "Organised with people", "Generous", "Strong communicator"],
+    watch: ["Can neglect their own needs", "May take criticism of the group personally"],
+    thrives: "Teaching, coaching, community or team roles where they can lift others.",
+  },
+  ENFP: {
+    name: "The Campaigner",
+    summary: "An enthusiastic, imaginative person who sees possibilities everywhere and connects easily with others.",
+    strengths: ["Enthusiastic", "Imaginative", "Easy to talk to", "Spots potential in people"],
+    watch: ["Can scatter energy across too many things", "May find routine tasks draining"],
+    thrives: "Varied, people-centred work with room for new ideas and self-expression.",
+  },
+  ISTJ: {
+    name: "The Logistician",
+    summary: "A dependable, methodical person who keeps commitments and gets things done properly.",
+    strengths: ["Reliable", "Thorough", "Practical", "Calm and steady"],
+    watch: ["Can resist sudden change", "May be reluctant to share feelings"],
+    thrives: "Clear, well-run environments where accuracy and responsibility matter.",
+  },
+  ISFJ: {
+    name: "The Defender",
+    summary: "A caring, loyal person who notices what others need and quietly takes care of it.",
+    strengths: ["Supportive", "Attentive to detail", "Loyal", "Hard-working"],
+    watch: ["Can find it hard to say no", "May undervalue their own contribution"],
+    thrives: "Roles where they can help people in practical ways, such as healthcare or support.",
+  },
+  ESTJ: {
+    name: "The Executive",
+    summary: "An organised, practical leader who values order, clear rules and getting results.",
+    strengths: ["Organised", "Direct", "Responsible", "Good at running things"],
+    watch: ["Can be inflexible about methods", "May seem blunt in tense moments"],
+    thrives: "Managing operations, teams or processes where structure and follow-through count.",
+  },
+  ESFJ: {
+    name: "The Consul",
+    summary: "A sociable, caring person who builds community and makes sure everyone feels included.",
+    strengths: ["Warm", "Cooperative", "Dependable", "Attuned to group harmony"],
+    watch: ["Can be sensitive to criticism", "May put others' approval first"],
+    thrives: "People-facing work in teams, care, events or education.",
+  },
+  ISTP: {
+    name: "The Virtuoso",
+    summary: "A hands-on problem solver who stays cool in a crisis and learns by doing.",
+    strengths: ["Practical", "Calm in emergencies", "Resourceful", "Independent"],
+    watch: ["Can seem detached", "May get bored with long-term plans"],
+    thrives: "Technical, mechanical or hands-on work with real problems to fix.",
+  },
+  ISFP: {
+    name: "The Adventurer",
+    summary: "A gentle, artistic person who lives in the moment and expresses themselves through what they make and do.",
+    strengths: ["Creative", "Kind", "Flexible", "Aesthetic sense"],
+    watch: ["Can avoid planning ahead", "May keep frustrations to themselves"],
+    thrives: "Creative or craft work with freedom, flexibility and a personal touch.",
+  },
+  ESTP: {
+    name: "The Entrepreneur",
+    summary: "An energetic, action-oriented person who thrives on challenge and thinks on their feet.",
+    strengths: ["Bold", "Persuasive", "Quick to act", "Reads situations fast"],
+    watch: ["Can take risks without enough planning", "May lose patience with theory"],
+    thrives: "Fast-paced roles in sales, business, emergency work or sport.",
+  },
+  ESFP: {
+    name: "The Entertainer",
+    summary: "A lively, spontaneous person who brings energy and fun and makes others feel at ease.",
+    strengths: ["Outgoing", "Warm", "Observant", "Practical in the moment"],
+    watch: ["Can find long-term planning dull", "May avoid difficult conversations"],
+    thrives: "Lively, social work such as hospitality, performance, sales or care.",
+  },
+};
+
+export const MBTI_PAIRS = [
+  { a: "E", b: "I", aName: "Extraversion", bName: "Introversion", title: "Energy" },
+  { a: "S", b: "N", aName: "Sensing", bName: "Intuition", title: "Information" },
+  { a: "T", b: "F", aName: "Thinking", bName: "Feeling", title: "Decisions" },
+  { a: "J", b: "P", aName: "Judging", bName: "Perceiving", title: "Structure" },
+];

@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useReducer } from "react";
 import { iqService } from "../services/iqService";
 
+const isAnswered = (v) => v !== undefined && v !== null && v !== "";
+
 // Initial state
 const initialState = {
   questions: [],
@@ -194,6 +196,11 @@ export const IQProvider = ({ children }) => {
   };
 
   // Calculate time taken
+  // Mark when the timed attempt actually began (after the intro screen).
+  const setStartTime = (ms) => {
+    dispatch({ type: IQActionTypes.SET_START_TIME, payload: ms });
+  };
+
   const calculateTimeTaken = () => {
     if (state.startTime) {
       return Math.floor((Date.now() - state.startTime) / 1000); // in seconds
@@ -209,12 +216,11 @@ export const IQProvider = ({ children }) => {
 
       const timeTaken = calculateTimeTaken();
 
-      const answersArray = Object.entries(state.answers).map(
-        ([questionId, selectedAnswer]) => ({
-          questionId,
-          selectedAnswer,
-        })
-      );
+      // Send answers in question order: the server scores them by position.
+      const answersArray = state.questions.map((q) => ({
+        questionId: q._id,
+        selectedAnswer: state.answers[q._id] ?? null,
+      }));
 
       const response = await iqService.submitTest(answersArray, timeTaken);
 
@@ -256,12 +262,11 @@ export const IQProvider = ({ children }) => {
 
       const timeTaken = calculateTimeTaken();
 
-      const answersArray = Object.entries(state.answers).map(
-        ([questionId, selectedAnswer]) => ({
-          questionId,
-          selectedAnswer,
-        })
-      );
+      // Send answers in question order: the server scores them by position.
+      const answersArray = state.questions.map((q) => ({
+        questionId: q._id,
+        selectedAnswer: state.answers[q._id] ?? null,
+      }));
 
       const response = await iqService.submitTestGuest(
         answersArray,
@@ -370,14 +375,16 @@ export const IQProvider = ({ children }) => {
 
   // Check if test is complete
   const isTestComplete = () => {
-    return Object.keys(state.answers).length === state.questions.length;
+    // Count only real answers (0 is valid; cleared answers are undefined, null or "").
+    const answered = state.questions.filter((q) => isAnswered(state.answers[q._id])).length;
+    return state.questions.length > 0 && answered === state.questions.length;
   };
 
   // Get progress percentage
   const getProgress = () => {
     if (state.questions.length === 0) return 0;
     return Math.round(
-      (Object.keys(state.answers).length / state.questions.length) * 100
+      (state.questions.filter((q) => isAnswered(state.answers[q._id])).length / state.questions.length) * 100
     );
   };
 
@@ -397,6 +404,7 @@ export const IQProvider = ({ children }) => {
     isTestComplete,
     getProgress,
     calculateTimeTaken,
+    setStartTime,
   };
 
   return <IQContext.Provider value={value}>{children}</IQContext.Provider>;

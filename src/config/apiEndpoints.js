@@ -6,6 +6,7 @@ export const API_ENDPOINTS = {
     LOGIN: `${BASE_URL}/api/user/login`,
     LOGOUT: `${BASE_URL}/api/user/logout`,
     VERIFY_EMAIL: `${BASE_URL}/api/user/verify-email`,
+    RESEND_VERIFICATION: `${BASE_URL}/api/user/resend-verification`,
     FORGOT_PASSWORD: `${BASE_URL}/api/user/forgot-password`,
     RESET_PASSWORD: `${BASE_URL}/api/user/reset-password`,
     UPDATE_PASSWORD: `${BASE_URL}/api/user/update-password`,
@@ -45,6 +46,15 @@ export const API_ENDPOINTS = {
     GET_USER_RESULTS: `${BASE_URL}/api/perma/my-results`,
   },
 
+  EQ: {
+    GET_QUESTIONS: `${BASE_URL}/api/eq/questions`,
+    SUBMIT_TEST: `${BASE_URL}/api/eq/submit-test`,
+    SUBMIT_TEST_GUEST: `${BASE_URL}/api/eq/submit-test-guest`,
+    CLAIM_RESULT: `${BASE_URL}/api/eq/claim-result`,
+    GET_RESULT: `${BASE_URL}/api/eq/result`,
+    GET_USER_RESULTS: `${BASE_URL}/api/eq/my-results`,
+  },
+
   IQ: {
     GET_QUESTIONS: `${BASE_URL}/api/iq/questions`,
     SUBMIT_TEST: `${BASE_URL}/api/iq/submit-test`,
@@ -52,5 +62,9 @@ export const API_ENDPOINTS = {
     CLAIM_RESULT: `${BASE_URL}/api/iq/claim-result`,
     GET_RESULT: `${BASE_URL}/api/iq/result`,
     GET_USER_RESULTS: `${BASE_URL}/api/iq/my-results`,
+  },
+
+  CONTACT: {
+    SEND: `${BASE_URL}/api/contact`,
   },
 };

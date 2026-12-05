@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useReducer } from "react";
 import { permaService } from "../services/permaService";
 
+const isAnswered = (v) => v !== undefined && v !== null && v !== "";
+
 // Initial state
 const initialState = {
   questions: [],
@@ -180,12 +182,11 @@ export const PERMAProvider = ({ children }) => {
       dispatch({ type: PERMAActionTypes.SET_LOADING, payload: true });
       dispatch({ type: PERMAActionTypes.CLEAR_ERROR });
 
-      const answersArray = Object.entries(state.answers).map(
-        ([questionId, answer]) => ({
-          questionId,
-          answer,
-        })
-      );
+      // Send answers in question order: the server scores them by position.
+      const answersArray = state.questions.map((q) => ({
+        questionId: q._id,
+        answer: state.answers[q._id],
+      }));
 
       const response = await permaService.submitTest(answersArray);
 
@@ -220,12 +221,11 @@ export const PERMAProvider = ({ children }) => {
       dispatch({ type: PERMAActionTypes.SET_LOADING, payload: true });
       dispatch({ type: PERMAActionTypes.CLEAR_ERROR });
 
-      const answersArray = Object.entries(state.answers).map(
-        ([questionId, answer]) => ({
-          questionId,
-          answer,
-        })
-      );
+      // Send answers in question order: the server scores them by position.
+      const answersArray = state.questions.map((q) => ({
+        questionId: q._id,
+        answer: state.answers[q._id],
+      }));
 
       const response = await permaService.submitTestGuest(
         answersArray,
@@ -327,14 +327,16 @@ export const PERMAProvider = ({ children }) => {
 
   // Check if test is complete
   const isTestComplete = () => {
-    return Object.keys(state.answers).length === state.questions.length;
+    // Count only real answers (0 is valid; cleared answers are undefined, null or "").
+    const answered = state.questions.filter((q) => isAnswered(state.answers[q._id])).length;
+    return state.questions.length > 0 && answered === state.questions.length;
   };
 
   // Get progress percentage
   const getProgress = () => {
     if (state.questions.length === 0) return 0;
     return Math.round(
-      (Object.keys(state.answers).length / state.questions.length) * 100
+      (state.questions.filter((q) => isAnswered(state.answers[q._id])).length / state.questions.length) * 100
     );
   };
 
