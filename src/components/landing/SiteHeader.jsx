@@ -99,7 +99,8 @@ const Dropdown = ({ id, label, openId, setOpenId, active, width, children }) => 
         }`}
         style={{ width, transformOrigin: "top center" }}
       >
-        <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_28px_70px_-28px_rgba(20,35,42,0.38),0_2px_8px_rgba(20,35,42,0.05)]">
+        {/* Both menus share one height so switching between them doesn’t jump */}
+        <div className="h-[21rem] overflow-hidden rounded-2xl border border-line bg-white shadow-[0_28px_70px_-28px_rgba(20,35,42,0.38),0_2px_8px_rgba(20,35,42,0.05)]">
           {children}
         </div>
       </div>
@@ -108,7 +109,7 @@ const Dropdown = ({ id, label, openId, setOpenId, active, width, children }) => 
 };
 
 const TestsMenu = () => (
-  <div className="grid grid-cols-[1fr_15rem]">
+  <div className="grid h-full grid-cols-[1fr_15rem]">
     <div className="p-3">
       <p className="px-3 pb-2 pt-1 text-[12px] font-medium text-muted">Take a test</p>
       <ul className="grid gap-0.5">
@@ -116,7 +117,7 @@ const TestsMenu = () => (
           <li key={t.key}>
             <Link
               to={t.to}
-              className="group flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-[var(--tint)]"
+              className="group flex items-center gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--tint)]"
               style={{ "--tint": `color-mix(in srgb, var(--color-${TINT[t.key]}) 7%, white)` }}
             >
               <TestMark test={t.key} className="h-10 w-10" />
@@ -164,13 +165,13 @@ const HELP_ICON = {
 };
 
 const AboutMenu = () => (
-  <div className="grid grid-cols-[1fr_12rem_15rem]">
+  <div className="grid h-full grid-cols-[1fr_12rem_15rem]">
     <div className="p-3">
       <p className="px-3 pb-2 pt-1 text-[12px] font-medium text-muted">Test guides</p>
       <ul className="grid gap-0.5">
         {guides.map((g) => (
           <li key={g.to}>
-            <Link to={g.to} className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-paper">
+            <Link to={g.to} className="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-paper">
               <TestMark test={g.key} className="h-9 w-9" rounded="rounded-lg" />
               <span className="min-w-0">
                 <span className="block text-[14px] font-semibold text-ink">{g.label}</span>
