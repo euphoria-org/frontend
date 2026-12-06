@@ -35,6 +35,8 @@ export const API_ENDPOINTS = {
     DELETE_CONVERSATION: `${BASE_URL}/api/chatbot/conversations`,
     CLEAR_CONVERSATIONS: `${BASE_URL}/api/chatbot/conversations`,
     HEALTH: `${BASE_URL}/api/chatbot/health`,
+    STREAM: `${BASE_URL}/api/chatbot/stream`,
+    SUGGESTIONS: `${BASE_URL}/api/chatbot/suggestions`,
   },
 
   PERMA: {

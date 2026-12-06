@@ -63,9 +63,60 @@ html.lenis body {
   animation: shimmer 1.6s ease-in-out infinite;
 }
 
+/* Aura, the guide: blink, look up while thinking, twinkle, gentle float */
+@keyframes aura-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes aura-look {
+  0%, 100% { transform: translate(1.5px, -2.5px); }
+  50% { transform: translate(-1.5px, -2.5px); }
+}
+@keyframes aura-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(0.7) rotate(20deg); opacity: 0.75; }
+}
+@keyframes aura-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes aura-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes aura-pop {
+  from { transform: translateY(6px) scale(0.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.aura-blink { animation: aura-blink 4.2s ease-in-out infinite; }
+.aura-look-up { animation: aura-look 1.6s ease-in-out infinite; }
+.aura-twinkle { animation: aura-twinkle 2.8s ease-in-out infinite; }
+.aura-spin { animation: aura-spin 1.4s linear infinite; }
+.aura-float { animation: aura-float 3.2s ease-in-out infinite; }
+.aura-pop { animation: aura-pop 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.aura-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: var(--color-teal);
+  animation: aura-caret 1s steps(1) infinite;
+}
+@keyframes aura-caret {
+  50% { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
-  .skeleton-bone {
+  .skeleton-bone,
+  .aura-blink,
+  .aura-look-up,
+  .aura-twinkle,
+  .aura-spin,
+  .aura-float,
+  .aura-pop {
     animation: none;
   }
 }
@@ -126,6 +177,16 @@ html.lenis body {
 }
 .chatbot-message strong {
   font-weight: 600;
+}
+.chatbot-message .aura-link {
+  font-weight: 600;
+  color: var(--color-teal);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-teal) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.chatbot-message .aura-link:hover {
+  text-decoration-color: currentColor;
 }
 .chatbot-message code {
   background-color: rgba(20, 35, 42, 0.08);
